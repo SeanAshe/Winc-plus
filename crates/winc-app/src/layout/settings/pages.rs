@@ -219,7 +219,13 @@ impl SettingsPage {
                 ),
                 group(
                     t!("settings-group-preview"),
-                    vec![S::TextWidth, S::MarkdownLineNumbers, S::RemoteImages],
+                    vec![
+                        S::TextWidth,
+                        S::SplitPreviewPosition,
+                        S::MarkdownLineNumbers,
+                        S::MarkdownDrag,
+                        S::RemoteImages,
+                    ],
                 ),
                 group(
                     t!("settings-group-writing"),
@@ -278,6 +284,7 @@ impl SettingsPage {
                     vec![
                         S::GitStagingArea,
                         S::GitTree,
+                        S::GitLineCounts,
                         S::GitCommitHistory,
                         S::GitGenerateCommitMessage,
                     ],

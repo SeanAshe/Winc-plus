@@ -431,7 +431,7 @@ impl App {
                 let estimate = text.chars().count() as f32 * size;
                 let measured = renderer
                     .as_ref()
-                    .map(|r| r.measure(FontKind::Ui, size, &text));
+                    .map(|r| r.font_system().measure(Font::ui(size), &text));
                 ((measured.unwrap_or(estimate) + 24.0) / cell).ceil() as usize
             })
         };
@@ -725,6 +725,10 @@ impl App {
         };
         let revision = doc.revision;
         doc.execute(command, page, tab_width);
+        // 编辑使进行中的文本拖动失效：马上结束，指针形状随之恢复（见 `end_stale_text_drag`）。
+        if doc.revision != revision {
+            self.end_stale_text_drag();
+        }
         if let Some(input) = input {
             self.vim_typed(input);
         }

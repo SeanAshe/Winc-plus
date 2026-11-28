@@ -57,7 +57,11 @@ pub(crate) use input::context_menu::{
 pub use input::context_menu::{ContextMenu, MenuButton, MenuCommand};
 pub use input::palette::palette;
 pub(crate) use lifecycle::alert::{AlertButton, AlertKey, AlertPart, AlertParts, InAppAlert};
-use lifecycle::appearance::{forced_theme, unusable_font};
+pub(crate) use lifecycle::appearance::{DEFAULT_EDITOR_FONT, font_set};
+use lifecycle::appearance::{
+    editor_font_weight, font_specs, forced_theme, terminal_font_weight, ui_font_weight,
+    unusable_font,
+};
 pub(crate) use lifecycle::backup::{
     Prepared, prepare_restore, restore_at_launch, restore_prepared,
 };
@@ -112,10 +116,12 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, Theme, Window, WindowId};
 
+use cpui_render::{
+    Font, FontError, FontSet, FontSpec, FontStack, FontSystem, FontWeight, Metrics, Rect, Renderer,
+};
 use winc_core::text::{self, MAX_LINE_BYTES, MAX_LINE_CHARS};
 use winc_core::{Lines, Selection};
 use winc_editor::{COPY_LIMIT, Command, DocumentId, Editor, Entry, EntryKind, FileIndex, Search};
-use winc_render::{FontError, FontKind, FontSpec, Metrics, Rect, Renderer};
 
 use winc_config::{Config, Session, State, ThemeChoice, resolve_font_list};
 
@@ -159,6 +165,9 @@ pub enum UserEvent {
     /// 需要重新计算布局并重绘。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     TrafficLightsMoved,
+    /// 窗口外观变化后重新摆放红绿灯。
+    #[cfg(target_os = "macos")]
+    RepositionTrafficLights,
     /// 询问是否将应用移到「应用程序」文件夹（见 `crate::macos::install`）；在窗口显示后处理，
     /// 提示框依附于窗口。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -843,6 +852,8 @@ enum Drag {
     Hex,
     /// 在 Markdown 预览中拖选文字（`App::drag_markdown`）。
     MarkdownText,
+    /// 拖动 Markdown 预览中块的把手，调整块在原文中的先后（`App::drag_markdown_block`）。
+    MarkdownBlock,
     /// 拖动预览中图片的把手调整大小（`App::drag_image_resize`）。
     ImageResize,
     /// 在表格中拖选单元格（`App::drag_table`）。
@@ -941,6 +952,21 @@ enum Drag {
         unit: diff::SelectUnit,
         origin: (usize, usize),
     },
+}
+
+impl Drag {
+    /// 是否为编辑区中的文本拖动：拖选、按行或列选择、添加选区、拖动文字。
+    fn on_text(self) -> bool {
+        matches!(
+            self,
+            Drag::Select { .. }
+                | Drag::SelectLine { .. }
+                | Drag::Columns { .. }
+                | Drag::ColumnClick { .. }
+                | Drag::AddSelect { .. }
+                | Drag::MoveText { .. }
+        )
+    }
 }
 
 /// 一次鼠标按下的记录，用于识别连击。
@@ -1158,6 +1184,18 @@ impl App {
         self.fetch_tree();
     }
 
+    /// 测试用：本帧是否有重绘请求。
+    #[cfg(test)]
+    pub(crate) fn frame_dirty(&self) -> bool {
+        self.frame.dirty
+    }
+
+    /// 测试用：清除重绘请求，便于观察后续操作是否再次请求。
+    #[cfg(test)]
+    pub(crate) fn clear_frame_dirty(&mut self) {
+        self.frame.dirty = false;
+    }
+
     /// 在后台线程上执行 `job`，完成后发送事件 `done` 唤醒界面线程处理结果（[`App::finished`]）。
     ///
     /// 测试中没有事件循环：在当前线程上执行 `job`，之后直接调用 [`App::finished`] 处理结果。
@@ -1358,6 +1396,7 @@ impl App {
         self.cancel_tree_drag();
         self.cancel_tab_drag();
         self.cancel_terminal_tab_drag();
+        self.cancel_markdown_block_drag();
         self.pointer.drag = Drag::None;
         self.pointer.close_pressed = None;
         self.pointer.control_pressed = None;

@@ -162,7 +162,7 @@ impl App {
             // 编辑器字体的「默认」是 Maple Mono NF CN；界面字体仍是系统默认。
             MenuCommand::FontDefault => {
                 let title = match self.overlays.context_menu.as_ref().map(|menu| &menu.target) {
-                    Some(MenuTarget::Font(Setting::EditorFont)) => winc_render::DEFAULT_EDITOR_FONT,
+                    Some(MenuTarget::Font(Setting::EditorFont)) => crate::app::DEFAULT_EDITOR_FONT,
                     _ => t!("settings-font-default"),
                 };
                 MenuLabel::plain(title)
