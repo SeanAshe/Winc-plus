@@ -410,6 +410,18 @@ const TREE: &[Field] = &[
 
 /// `markdown` 一节。
 const MARKDOWN: &[Field] = &[
+    Field {
+        key: "splitPreviewPosition",
+        read: |config, value, name, problems| match value.as_str() {
+            Some("right") => config.split_preview_left = Some(false),
+            Some("left") => config.split_preview_left = Some(true),
+            _ => problems.push(t!("config-split-preview-position-invalid", name = name)),
+        },
+        write: |config| {
+            let left = config.split_preview_left?;
+            Some(Json::String(if left { "left" } else { "right" }.into()))
+        },
+    },
     bool_field!("remoteImages", markdown_remote_images),
     string_field!("font", markdown_font),
     Field {
@@ -422,6 +434,7 @@ const MARKDOWN: &[Field] = &[
         write: |config| config.markdown_size.map(number),
     },
     bool_field!("lineNumbers", markdown_line_numbers),
+    bool_field!("drag", markdown_drag),
     bool_field!("shortcuts", markdown_shortcuts),
     bool_field!("focusMode", markdown_focus),
     bool_field!("typewriterMode", markdown_typewriter),
@@ -762,6 +775,7 @@ const GIT: &[Field] = &[
     bool_field!("rememberCredentials", git_remember_credentials),
     bool_field!("inlineBlame", git_inline_blame),
     bool_field!("commitHistory", git_commit_history),
+    bool_field!("lineCounts", git_line_counts),
     bool_field!("autoFetch", git_auto_fetch),
     bool_field!("stagingArea", git_staging_area),
     bool_field!("combinedDiff", git_combined_diff),

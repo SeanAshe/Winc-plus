@@ -4,7 +4,7 @@ use winc_i18n::t;
 
 use super::Setting;
 use crate::layout::{SETTINGS_GLYPH_PAD, SETTINGS_LOGO};
-use winc_render::Rect;
+use cpui_render::Rect;
 
 /// 链接文字与其后外链箭头之间的距离，加上箭头的宽度（逻辑像素）。
 pub const LINK_ICON_W: f32 = 6.0 + 9.0;
@@ -50,6 +50,13 @@ impl ProductParts {
 /// 返回「关于」页顶部版本号一行的文字，例如「版本 0.1.368 (arm64)」。
 pub fn version_line() -> String {
     t!("settings-version-line", version = version_label())
+}
+
+/// 返回「关于」页最下方的版权与许可声明，许可证取自 `Cargo.toml` 的 `license`。
+///
+/// 与「开源许可」一行的全文链接一起，构成交互界面应显示的法律声明（GPL 第 0 条）。
+pub fn legal_line() -> String {
+    t!("settings-legal", license = env!("CARGO_PKG_LICENSE"))
 }
 
 /// 返回「关于」页中链接的显示名（如「SeanAshe/Winc-plus」）；不是链接时返回 `None`。

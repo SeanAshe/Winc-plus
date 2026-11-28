@@ -149,6 +149,9 @@ pub struct Config {
     pub markdown_remote_images: Option<bool>,
     /// Markdown 预览正文的最大宽度，默认为 [`TextWidth::Standard`]。
     pub markdown_text_width: Option<TextWidth>,
+    /// 分栏时预览的位置。配置中写作 `markdown.splitPreviewPosition`，取值为 `left` 或
+    /// `right`，默认为右侧。
+    pub split_preview_left: Option<bool>,
     /// Markdown 预览正文的字体，写法同 [`Config::editor_font`]；未设置时与界面字体相同。
     pub markdown_font: Option<String>,
     /// Markdown 预览正文的字号（点）；未设置时随编辑区字号按比例变化。
@@ -158,6 +161,8 @@ pub struct Config {
     /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
     /// 写从 1 起的行号。
     pub markdown_line_numbers: Option<bool>,
+    /// Markdown 预览是否允许拖动块和列表项调整顺序，默认为否。
+    pub markdown_drag: Option<bool>,
     /// Markdown 文件的源代码是否也使用写作快捷键（标题、列表、链接等），默认为是；可编辑的
     /// 预览总是使用。
     pub markdown_shortcuts: Option<bool>,
@@ -294,6 +299,8 @@ pub struct Config {
     pub git_inline_blame: Option<bool>,
     /// 是否在提交视图的更改下方列出最近的提交和提交图，默认为否。
     pub git_commit_history: Option<bool>,
+    /// 是否在提交视图中显示各文件和各组的增删行数，默认为是。
+    pub git_line_counts: Option<bool>,
     /// 是否定时在后台获取远程仓库的更新，默认为否：获取会连接远程，需要认证的远程可能每次都
     /// 要求操作。
     pub git_auto_fetch: Option<bool>,

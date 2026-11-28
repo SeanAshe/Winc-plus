@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use cpui_render::Rect;
 use winc_core::text::line_slice;
 use winc_editor::{
     Document, LineMatch, ProjectSearch, Query, ReplacePreview, replace_in_document, replace_in_file,
 };
 use winc_i18n::t;
-use winc_render::Rect;
 
 use super::*;
 use crate::app::animation::Presence;
@@ -454,9 +454,10 @@ impl App {
             self.clamp_tree_scroll();
             self.auto_reveal_active();
         }
-        // 其他位置的状态只在提交视图里看得见，看不见的时候没有读。
+        // 其他位置的状态和增删行数只在提交视图里看得见，看不见的时候没有读。
         if view == SidebarView::Commit {
             self.git_read_summaries();
+            self.git_count_lines();
         }
 
         self.request_redraw();
@@ -1396,6 +1397,7 @@ impl App {
             MenuCommand::CopyPath | MenuCommand::CopyRelativePath => {
                 self.copy_path(&path, command == MenuCommand::CopyRelativePath);
             }
+            MenuCommand::CopyFileName => self.copy_file_names(&[path]),
             MenuCommand::RevealInTree => {
                 self.show_files();
                 self.reveal_path(&path);

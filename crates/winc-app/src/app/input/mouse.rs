@@ -16,8 +16,8 @@ use std::time::Instant;
 use winit::event::{MouseButton, MouseScrollDelta, TouchPhase};
 use winit::window::CursorIcon;
 
+use cpui_render::Renderer;
 use winc_core::{Lines, Selection, movement};
-use winc_render::Renderer;
 
 use crate::app::{
     App, Click, DOUBLE_CLICK, Drag, Focus, Hover, MenuCommand, TreeDrag, WindowControl,
@@ -73,6 +73,13 @@ impl App {
 
         self.terminal_mouse_up();
         self.release_terminal_tab();
+        // 拖动块时松开左键放下；松开其他按键时取消拖动，不改写原文。
+        let was_block = matches!(self.pointer.drag, Drag::MarkdownBlock);
+        if was_block && button == MouseButton::Left {
+            self.finish_markdown_block_drag();
+        } else if was_block {
+            self.cancel_markdown_block_drag();
+        }
         let was_scrollbar = matches!(self.pointer.drag, Drag::Scrollbar { .. });
         let was_divider = matches!(
             self.pointer.drag,
@@ -97,7 +104,8 @@ impl App {
         if button == MouseButton::Left && matches!(self.pointer.drag, Drag::MarkdownText) {
             self.offer_selection_toolbar();
         }
-        // 拖动文字时放下的位置按拖动状态计算，在结束拖动之前取得。
+        // 拖动文字时放下的位置按拖动状态计算，在结束拖动之前取得；文档在拖动期间改变时不放下。
+        self.end_stale_text_drag();
         let (text_drag, dropped) = (self.pointer.drag, self.text_drop());
         self.pointer.drag = Drag::None;
         if let Drag::MoveText { at, .. } = text_drag {
@@ -107,7 +115,7 @@ impl App {
         if was_divider {
             self.request_redraw();
         }
-        if was_scrollbar || was_tab {
+        if was_scrollbar || was_tab || was_block {
             self.refresh_pointer_hover();
         }
         self.update_cursor_icon();
@@ -137,7 +145,7 @@ impl App {
             let dy = match delta {
                 MouseScrollDelta::LineDelta(_, lines) => -lines * 3.0 * crate::app::PICKER_ROW,
                 MouseScrollDelta::PixelDelta(p) => {
-                    let scale = (self.frame.renderer.as_ref()).map_or(1.0, Renderer::scale_factor);
+                    let scale = (self.frame.renderer.as_ref()).map_or(1.0, Renderer::scale);
                     -(p.y as f32) / scale
                 }
             };
@@ -211,11 +219,7 @@ impl App {
                 if !held {
                     return true;
                 }
-                let scale = self
-                    .frame
-                    .renderer
-                    .as_ref()
-                    .map_or(1.0, Renderer::scale_factor);
+                let scale = self.frame.renderer.as_ref().map_or(1.0, Renderer::scale);
                 delta.y as f32 / scale / ZOOM_WHEEL_PIXELS
             }
         };
