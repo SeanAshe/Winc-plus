@@ -112,6 +112,24 @@ fn log_lists_commits_with_their_graph_and_opens_a_files_diff() {
     app.log_key(&Key::Named(NamedKey::ArrowDown));
     assert_eq!(view(&app).unwrap().2, Some(selected.unwrap() + 1));
     app.log_key(&Key::Named(NamedKey::ArrowUp));
+
+    // Vim 模式下 `j` `k` `G` `gg` 在日志中移动。
+    app.config.vim_enabled = Some(true);
+    app.vim_apply_config();
+    app.focus = crate::app::Focus::Editor;
+    let vim = |app: &mut App, typed: &str| app.vim_list_key(&Key::Character(typed.into()), typed);
+    assert!(vim(&mut app, "j"));
+    assert_eq!(view(&app).unwrap().2, Some(selected.unwrap() + 1));
+    assert!(vim(&mut app, "G"));
+    assert_eq!(view(&app).unwrap().2, Some(count - 1));
+    assert!(vim(&mut app, "g") && vim(&mut app, "g"));
+    assert_eq!(view(&app).unwrap().2, Some(0));
+    app.config.vim_enabled = Some(false);
+    app.vim_apply_config();
+    app.log_key(&Key::Named(NamedKey::Home));
+    for _ in 0..selected.unwrap() {
+        app.log_key(&Key::Named(NamedKey::ArrowDown));
+    }
     paint(&mut app);
     app.press_log(LogTarget::File(0));
     let doc = app.editor.active().unwrap();
@@ -1262,13 +1280,7 @@ fn going_to_an_amended_away_commit_pins_it_for_comparison() {
 
     // 不存在的提交：提示原因，日志不变。
     go_to(&mut app, &"0".repeat(12));
-    assert!(
-        app.notice
-            .text
-            .as_deref()
-            .unwrap()
-            .contains(&"0".repeat(12))
-    );
+    assert!(app.notices.text().unwrap().contains(&"0".repeat(12)));
     assert_eq!(log(&app).query.pin, None);
 
     // 修改之前的提交：固定在最前面并选中。
@@ -1383,7 +1395,7 @@ fn log_compares_with_a_revision_missing_from_the_list() {
     // 无法解析的版本：只提示原因，不进入比较。
     paint(&mut app);
     assert!(log(&app).compare.is_none());
-    let notice = app.notice.text.as_deref().unwrap_or_default();
+    let notice = app.notices.text().unwrap_or_default();
     assert!(notice.contains(&"0".repeat(12)), "{notice}");
 
     open_compare(&mut app);
