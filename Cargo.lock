@@ -3344,6 +3344,7 @@ dependencies = [
  "cpui-render",
  "ed25519-dalek",
  "libc",
+ "notify",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "rfd",
