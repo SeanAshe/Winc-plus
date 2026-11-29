@@ -10,6 +10,7 @@ mod blame;
 mod code_fold;
 pub(super) mod combined;
 mod files;
+mod split;
 mod sticky;
 
 use std::fmt::Write as _;
@@ -30,7 +31,7 @@ use super::editor::{
 use super::*;
 use crate::app::diff::{DIFF_HSCROLL, DiffHScroll, DiffPane};
 use crate::app::vim::CaretShape;
-use crate::app::{DIFF_TEXT_PAD, DiffParts, DiffTarget, Focus, HunkKind, diff_parts};
+use crate::app::{DIFF_TEXT_PAD, DiffParts, DiffTarget, Focus, HunkKind};
 use crate::icons::Direction;
 use crate::layout::{GIT_LANE, Ruler, editor_content_height};
 
@@ -74,7 +75,7 @@ fn draw_fade(
     }
     let left = 1.0 - fade.clock.linear();
     let alpha = left * left;
-    let shade = kind_shade(app.palette, fade.kind);
+    let shade = kind_shade(&app.palette, fade.kind);
     let shade = DiffShade {
         line: shade.line.alpha(alpha),
         word: shade.word.alpha(alpha),
@@ -189,7 +190,7 @@ pub(super) fn draw_diff(app: &mut App, frame: &mut Frame<'_>, index: usize) {
     let Some(mut view) = app.editor.documents[index].diff.take() else {
         return;
     };
-    let parts = diff_parts(app.layout.editor, &view, app.metrics.cell);
+    let parts = app.diff_parts(&view);
     let doc = &app.editor.documents[index];
     let visible = f64::from(parts.body.h / app.fonts.line_height);
     // 滚动位置由两侧共用，各侧分别换算为自己的显示行（见 `DiffView::row_at`）。
@@ -225,6 +226,7 @@ pub(super) fn draw_diff(app: &mut App, frame: &mut Frame<'_>, index: usize) {
     files::draw(app, frame, &parts, &mut hits);
     draw_overview(app, frame, &view, &parts, index);
 
+    hits.extend(split::hit(&parts));
     app.hits.diff = hits;
     app.editor.documents[index].diff = Some(view);
 }
@@ -241,7 +243,7 @@ fn draw_banner(
     let Some(banner) = &view.banner else {
         return;
     };
-    let p = app.palette;
+    let p = &*app.palette;
     let bar = parts.banner;
     frame.surface(bar, p.sidebar_bg);
     frame.rect(
@@ -328,7 +330,7 @@ fn draw_header(
     scroll: f64,
     hits: &mut Vec<(Rect, DiffTarget)>,
 ) {
-    let p = app.palette;
+    let p = &*app.palette;
     let header = parts.header;
     frame.surface(header, p.editor_bg);
     frame.rect(
@@ -696,7 +698,7 @@ fn draw_pane_rules(
     parts: &DiffParts,
     ends: [f32; 2],
 ) {
-    let p = app.palette;
+    let p = &*app.palette;
     let body = parts.body;
     let rule = p.separator.alpha(p.separator.a * 0.7);
     for (side, x) in [
@@ -723,7 +725,7 @@ fn draw_line_number(
     number.clear();
     let _ = write!(number, "{}", line + 1);
     let x = pane.number_end - number.chars().count() as f32 * app.metrics.cell;
-    let p = app.palette;
+    let p = &*app.palette;
     frame.text(
         Font::mono(app.fonts.code),
         (x, baseline),
@@ -746,7 +748,7 @@ fn draw_body(
     edit: &EditState,
     hits: &mut Vec<(Rect, DiffTarget)>,
 ) -> Vec<DrawnRow> {
-    let p = app.palette;
+    let p = &*app.palette;
     let lh = app.fonts.line_height;
     let body = parts.body;
     let (ascent, descent) = (app.metrics.mono.ascent, app.metrics.mono.descent);
@@ -1308,6 +1310,7 @@ fn draw_body(
         }
     }
 
+    split::draw(app, frame, parts);
     // 改动勾选框与每段改动右侧的第一行（右侧没有行时为插入线）同高，勾选表示提交时包含该处改动。
     // 文件不在提交视图中时不绘制。
     if !inclusions.is_empty() {
@@ -1428,7 +1431,7 @@ fn draw_overview(
     parts: &DiffParts,
     index: usize,
 ) {
-    let p = app.palette;
+    let p = &*app.palette;
     let doc = &app.editor.documents[index];
     let scroll = (doc.scroll_line * f64::from(app.fonts.line_height)) as f32;
     let owner = doc.id.0;
@@ -1470,7 +1473,7 @@ fn draw_overview(
         let bar = bars.thumb(side, scroll_x);
         let look = app.scrollbar_look(area, owner, scroll_x, bar.map(|(track, _)| track));
         if let Some((_, thumb)) = bar {
-            draw_thumb(frame, p, thumb, look);
+            draw_thumb(frame, &app.palette, thumb, look);
         }
     }
 }

@@ -141,6 +141,8 @@ type OrderedTask = Box<dyn FnOnce() + Send>;
 /// 后台线程和系统回调（面板、菜单、提示框）送回事件循环的事件。
 #[derive(Debug)]
 pub enum UserEvent {
+    /// 弹出打开或另存为面板：提示框中选了需要选择路径的按钮。
+    Pick(Pick),
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     Picked(Pick, Option<PathBuf>),
     /// 全局搜索产生了新结果，或已搜索完成。
@@ -194,6 +196,8 @@ pub enum UserEvent {
     /// X11、Wayland 上系统的深浅色外观变了，交给每个窗口（见 `crate::color_scheme`）。
     #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     SystemThemeChanged(Theme),
+    /// 后台重新读取了用户主题目录：主题列表和读取中遇到的问题。
+    ThemesLoaded(Box<(Themes, Vec<String>)>),
     /// 右键菜单中选中一项，参数是 `AppKit` 菜单项的编号（`tag`）。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MenuCommand(isize),
@@ -707,7 +711,8 @@ impl Hover {
                 | Hover::MarkdownLinkText(_)
                 | Hover::Search(_)
                 | Hover::Panel(
-                    PanelButton::Tool(_)
+                    PanelButton::OpenFolder
+                        | PanelButton::Tool(_)
                         | PanelButton::Details
                         | PanelButton::Expand
                         | PanelButton::Case
@@ -919,6 +924,11 @@ enum Drag {
         start_x: f32,
         start_width: f32,
     },
+    /// 拖动并排差异的连接带，记录拖动基准的横坐标和左侧文字区宽度（逻辑像素）。
+    DiffSplit {
+        start_x: f32,
+        start_left: f32,
+    },
     /// 拖动日志列表里作者一列的左边缘：按下时的横坐标、作者一列当时的宽度。
     LogColumn {
         start_x: f32,
@@ -1049,8 +1059,10 @@ pub struct App {
     pub opened_terminal: Option<PathBuf>,
 
     // 外观
+    /// 同一进程内各窗口共享的主题列表。
+    pub(crate) themes: Arc<Themes>,
     /// 当前主题的颜色。
-    pub palette: &'static Palette,
+    pub palette: Arc<Palette>,
     /// 界面字体和等宽字体的字体、字号。
     pub fonts: ViewFonts,
     /// 各字体的行高、基线等尺寸和字符格的宽度（逻辑像素），随字体设置和缩放比例更新。

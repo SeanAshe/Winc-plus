@@ -114,6 +114,8 @@ pub struct Config {
     pub smooth_caret_movement: Option<SmoothCaret>,
     /// 编辑区和差异视图中光标的形状，默认为竖线；开启 Vim 模式时只用于插入模式。
     pub cursor_style: Option<CursorStyle>,
+    /// 编辑区和输入框的光标是否闪烁，默认为是；终端光标由 `terminal_cursor_blinking` 决定。
+    pub cursor_blinking: Option<bool>,
     /// 在侧栏文件视图的底部显示大纲（当前文件的函数、类型、标题），默认为是。
     pub outline: Option<bool>,
     /// 何时显示空格和制表符，默认为选中时。
@@ -239,6 +241,10 @@ pub struct Config {
     ///
     /// 可用范围见 [`Config::FONT_WEIGHT_RANGE`]。
     pub terminal_font_weight: Option<u16>,
+    /// 程序未指定时使用的终端光标形状，默认为方块。
+    pub terminal_cursor_style: Option<CursorStyle>,
+    /// 程序未指定时终端光标是否闪烁，默认为是。
+    pub terminal_cursor_blinking: Option<bool>,
     /// 终端回滚缓冲的行数。
     ///
     /// 可用范围见 [`Config::SCROLLBACK_RANGE`]，默认 10000 行。
@@ -1114,6 +1120,13 @@ fn private_if(secret: bool, path: &Path) -> std::io::Result<()> {
 pub fn config_path() -> Option<PathBuf> {
     let dir = config_dir()?;
     Some(dir.join("config.json"))
+}
+
+/// 返回用户主题目录的路径，无法确定用户配置目录时返回 `None`。
+///
+/// 主题存放在 [`config_path`] 对应目录下的 `themes` 子目录中，便携版使用便携数据目录。
+pub fn themes_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("themes"))
 }
 
 /// 返回项目配置文件的路径：`root`（打开的目录）下的 `.winc/config.json`。
