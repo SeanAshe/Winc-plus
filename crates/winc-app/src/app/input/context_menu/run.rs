@@ -48,6 +48,7 @@ impl App {
             MenuTarget::Tree(path) => self.run_tree_command(command, path),
             MenuTarget::Tab(id) => self.run_tab_command(command, id),
             MenuTarget::CommitFile(path) => self.run_commit_file_command(command, path),
+            MenuTarget::Repository(root) => self.run_repository_command(command, &root),
             // 提交上的分支子菜单：分支按弹出菜单时的列表解释。
             MenuTarget::LogCommit(_) | MenuTarget::HistoryCommit(_)
                 if let MenuCommand::GitBranch(op, i) = command =>
@@ -120,6 +121,11 @@ impl App {
                 }
             }
             MenuTarget::Editor(id) => self.run_editor_command(command, id),
+            MenuTarget::Picture => {
+                if command == MenuCommand::CopyImage {
+                    self.copy_shown_picture();
+                }
+            }
             MenuTarget::Markdown => match command {
                 MenuCommand::Cut => self.copy(true),
                 MenuCommand::Copy => self.copy(false),
@@ -145,6 +151,11 @@ impl App {
                 MenuCommand::OpenImage => {
                     if let Some(path) = self.preview.markdown.menu_picture.take() {
                         self.open_path(&path);
+                    }
+                }
+                MenuCommand::CopyImage => {
+                    if let Some(path) = self.preview.markdown.menu_picture.take() {
+                        self.copy_image_file(path);
                     }
                 }
                 _ => {}
@@ -611,6 +622,7 @@ impl App {
             MenuCommand::Delete => self.ask_delete(&target),
             MenuCommand::Cut => self.cut_entries(std::slice::from_ref(&target)),
             MenuCommand::Copy => self.copy_entry(&target),
+            MenuCommand::CopyImage => self.copy_image_file(target),
             // 右键时已选中了那一行（空白处则取消选中），粘贴到的目录由选中的行决定。
             MenuCommand::Paste => self.paste_into_tree(),
             MenuCommand::Download => self.pick(Pick::Download(vec![target])),
@@ -698,6 +710,17 @@ impl App {
         }
     }
 
+    /// 执行提交视图中仓库标题行的菜单命令，都作用于该仓库的根目录 `root`。
+    fn run_repository_command(&mut self, command: MenuCommand, root: &Path) {
+        match command {
+            MenuCommand::Reveal => self.reveal_in_file_manager(root),
+            MenuCommand::OpenInTerminal => self.open_in_terminal(Some(root)),
+            MenuCommand::CopyPath => self.copy_path(root, false),
+            MenuCommand::CopyRelativePath => self.copy_path(root, true),
+            _ => {}
+        }
+    }
+
     fn run_tab_command(&mut self, command: MenuCommand, id: DocumentId) {
         if self.editor.document(id).is_some_and(|doc| doc.terminal) {
             match command {
@@ -772,6 +795,11 @@ impl App {
                 self.move_to_split(if down { Axis::Column } else { Axis::Row });
             }
             MenuCommand::ReadOnly(on) => self.set_read_only(id, on),
+            MenuCommand::RunScript => {
+                if let Some(path) = path {
+                    self.run_script(&path);
+                }
+            }
             MenuCommand::CloseOthers => {
                 let ids = docs.iter().filter(|d| d.id != id).map(|d| d.id).collect();
                 self.close_tabs(ids);

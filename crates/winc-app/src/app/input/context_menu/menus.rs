@@ -159,8 +159,13 @@ pub fn without_local_only(menu: Vec<MenuEntry>, terminal: bool, mounted: bool) -
 ///
 /// `kind` 是右键点中的那一项的类型，`None` 表示空白处（根目录）：根目录不能改名、删除，
 /// 也没有相对路径。「在目录中查找」只对目录和根目录出现。`remote` 表示这一项在远端主机上，
-/// 此时可以下载到本机。
-pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<MenuEntry> {
+/// 此时可以下载到本机；`image` 表示这一项是图片文件，此时可以复制图片。
+pub fn tree_menu(
+    kind: Option<EntryKind>,
+    can_paste: bool,
+    remote: bool,
+    image: bool,
+) -> Vec<MenuEntry> {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
@@ -174,6 +179,9 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<
     if kind.is_some() {
         menu.extend([Item(Cut, true), Item(Copy, true)]);
     }
+    if image && kind == Some(EntryKind::File) {
+        menu.push(Item(CopyImage, true));
+    }
     menu.push(Item(Paste, can_paste));
     if remote && kind.is_some() {
         menu.push(Item(Download, true));
@@ -186,6 +194,24 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool, remote: bool) -> Vec<
             menu.push(Item(CopyAsPrompt, true));
         }
         menu.extend([Separator, Item(Rename, true), Item(Delete, true)]);
+    }
+    menu
+}
+
+/// 返回提交视图中仓库标题行的菜单项，同文件树中目录的这几项：在文件管理器中显示、在终端中
+/// 打开、复制路径，以及 `relative`（仓库不是打开的目录本身，有相对路径）时的复制相对路径。
+pub fn repository_menu(relative: bool) -> Vec<MenuEntry> {
+    use MenuCommand::*;
+    use MenuEntry::{Item, Separator};
+
+    let mut menu = vec![
+        Item(Reveal, true),
+        Item(OpenInTerminal, true),
+        Separator,
+        Item(CopyPath, true),
+    ];
+    if relative {
+        menu.push(Item(CopyRelativePath, true));
     }
     menu
 }
@@ -502,9 +528,10 @@ pub fn commit_selection_menu(any_exists: bool) -> Vec<MenuEntry> {
 /// 在文件树中显示，匹配行是复制这一行的文字；最后是替换（`replace`：替换输入展开着）和从结果中
 /// 移除。
 ///
-/// `file` 表示右键点着的是目录或文件行，`dir` 表示是目录行（以树形显示时）。结果都来自打开的
-/// 目录，因此相对路径、在文件树中显示总是可用。
-pub fn search_result_menu(file: bool, dir: bool, replace: bool) -> Vec<MenuEntry> {
+/// `row` 是（`file`，`dir`，`named`）：`file` 表示右键点着的是目录或文件行，`dir` 表示是目录行
+/// （以树形显示时），`named` 表示这一行有路径（未命名文档的文件行没有，不列出与路径有关的项）。
+/// 有路径的结果都来自打开的文件，相对路径、在文件树中显示总是可用。
+pub fn search_result_menu((file, dir, named): (bool, bool, bool), replace: bool) -> Vec<MenuEntry> {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
@@ -512,18 +539,18 @@ pub fn search_result_menu(file: bool, dir: bool, replace: bool) -> Vec<MenuEntry
     if !dir {
         menu.extend([Item(OpenFiles, true), Separator]);
     }
-    if file {
-        menu.extend([
+    match (file, named) {
+        (true, true) => menu.extend([
             Item(CopyPath, true),
             Item(CopyRelativePath, true),
             Item(CopyFileName, true),
             Separator,
             Item(RevealInTree, true),
-        ]);
-    } else {
-        menu.push(Item(Copy, true));
+            Separator,
+        ]),
+        (true, false) => {}
+        (false, _) => menu.extend([Item(Copy, true), Separator]),
     }
-    menu.push(Separator);
     if replace {
         menu.push(Item(ReplaceResult(file), true));
     }

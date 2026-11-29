@@ -575,6 +575,8 @@ pub enum Hover {
     Preview(winc_editor::PreviewMode),
     /// 标签栏右端「在浏览器中打开」。
     Browser,
+    /// 标签栏右端「运行当前文件」。
+    RunFile,
     /// Markdown 预览里的链接（`MarkdownPreview::links` 的序号）。
     MarkdownLink(usize),
     /// 链接地址补全列表的第几行。
@@ -715,6 +717,7 @@ impl Hover {
                 | Hover::TabList
                 | Hover::Preview(_)
                 | Hover::Browser
+                | Hover::RunFile
                 | Hover::ViewTab(_)
                 | Hover::Outline(OutlineTarget::FoldAll)
                 | Hover::MarkdownToc(preview::markdown::TocTarget::Pin)
@@ -729,6 +732,8 @@ impl Hover {
                         | PanelButton::Case
                         | PanelButton::Word
                         | PanelButton::Regex
+                        | PanelButton::Ignored
+                        | PanelButton::OpenOnly
                         | PanelButton::ReplaceAll
                 )
                 | Hover::RowAction(..)
