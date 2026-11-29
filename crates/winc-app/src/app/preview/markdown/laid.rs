@@ -719,6 +719,15 @@ impl Laid {
         first..self.tops.partition_point(|&t| t < to).max(first)
     }
 
+    /// 查找用的文字是否以没有排版文字段的空行结尾。
+    pub(crate) fn has_trailing_empty_line(&self) -> bool {
+        self.blocks
+            .iter()
+            .rev()
+            .find(|entry| !entry.block.text.is_empty())
+            .is_none_or(|entry| entry.block.text.ends_with('\n'))
+    }
+
     /// 返回已按当前条件排好的块。
     pub(crate) fn fresh(&self) -> Vec<BlockEntry> {
         let fresh = |i: &usize| !self.stale.get(*i).copied().unwrap_or(false);
@@ -924,6 +933,12 @@ impl Laid {
         interpolate(&self.sync_points(total), y, true)
     }
 
+    /// 返回离 [`Laid::caret_point`] 坐标中的点 `(x, y)` 最近的字在原文中的位置（字节偏移）。
+    pub(crate) fn source_near(&self, x: f32, y: f32) -> Option<usize> {
+        let hit = hit_in(self, x, y - self.pad)?;
+        Some(self.ranges.get(hit.block)?.start + hit.source.unwrap_or(0))
+    }
+
     /// 原文第 `source` 个字节在预览上的位置（见 [`point_of`]），按上一次的结果缓存。
     pub(crate) fn caret_point(&self, source: usize) -> Option<Point> {
         if let Some((at, point)) = self.caret.get()
@@ -1076,7 +1091,11 @@ pub(crate) fn table_cell(
 pub(crate) fn hit(app: &App, x: f32, y: f32) -> Option<Hit> {
     let laid = app.preview.markdown.layout.as_ref()?;
     let origin = app.preview.markdown.area.y + laid.pad - app.preview.markdown.scroll();
-    let (x, y) = (x - laid.left, y - origin);
+    hit_in(laid, x - laid.left, y - origin)
+}
+
+/// 返回预览内容中 `(x, y)` 处最近的字（`x` 相对 [`Laid::left`]，`y` 相对内容顶部的留白之下）。
+fn hit_in(laid: &Laid, x: f32, y: f32) -> Option<Hit> {
     let mut best: Option<((f32, f32), Hit)> = None;
     // 只看鼠标所在的块和上下各一块。
     let i = laid.tops.partition_point(|&t| t <= y).saturating_sub(1);
@@ -1291,6 +1310,9 @@ pub(crate) fn font_at(laid: &Laid, source: usize) -> Option<cpui_render::Font> {
 /// 整份文字里第 `offset` 个字符所在那一行的上边缘（和滚动位置同一个量法）。
 pub(crate) fn offset_top(app: &App, offset: usize) -> Option<f32> {
     let laid = app.preview.markdown.layout.as_ref()?;
+    if offset == laid.chars && laid.has_trailing_empty_line() {
+        return Some(laid.pad + laid.height);
+    }
     let i = laid
         .starts
         .partition_point(|&s| s <= offset)
@@ -1301,9 +1323,18 @@ pub(crate) fn offset_top(app: &App, offset: usize) -> Option<f32> {
         let part = (offset - laid.starts[i]) as f32 / block.chars.max(1) as f32;
         return Some(laid.pad + laid.tops[i] + block.height * part.min(1.0));
     }
-    laid.spans(i..i + 1)
-        .find(|(_, start, _, _, _, span, _, _)| offset < start + span.advances.len())
-        .map(|(top, _, _, baseline, size, ..)| laid.pad + line_box(top + baseline, size).0)
+    let mut boundary = None;
+    for (top, start, _, baseline, size, span, ..) in laid.spans(i..i + 1) {
+        let end = start + span.advances.len();
+        if offset <= end {
+            let y = laid.pad + line_box(top + baseline, size).0;
+            if offset < end {
+                return Some(y);
+            }
+            boundary = Some(y);
+        }
+    }
+    boundary
 }
 
 /// 整份文字（各块的文字连起来），预览里查找用。
