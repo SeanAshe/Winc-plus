@@ -28,9 +28,10 @@ concurrency:
 jobs:
   tag:
     name: Tag and dispatch
-    # Only main is released: a manual run on another branch would tag and build a commit that has
-    # not been merged.
-    if: github.ref == 'refs/heads/main'
+    # Only main of this repository is released: a manual run on another branch would tag and build
+    # a commit that has not been merged. Upstream limits this to DEEIX-AI/Winc; this fork also
+    # releases SeanAshe/Winc-plus.
+    if: (github.repository == 'SeanAshe/Winc-plus' || github.repository == 'DEEIX-AI/Winc') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
