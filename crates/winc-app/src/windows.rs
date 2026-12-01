@@ -4,6 +4,7 @@
 
 mod assoc;
 mod cloak;
+mod corners;
 mod display_link;
 // 测试中以 `TreeState::dragged_out` 代替系统的拖放。
 #[cfg_attr(test, allow(dead_code))]
@@ -16,6 +17,7 @@ mod touch;
 
 pub use assoc::{register_file_icons, register_file_types, unregister_file_types};
 pub use cloak::{set_cloaked, show_cloaked};
+pub use corners::{corner_radius, request_round_corners};
 pub use display_link::DisplayLink;
 #[cfg_attr(test, allow(unused_imports))]
 pub use drag::drag_files;
