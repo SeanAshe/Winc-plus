@@ -41,7 +41,9 @@ rerun the Release workflow on that tag to retry a failed build.
 ## Signing configuration
 
 Apart from the update key, names are identical to DEEIX Chat. Store private values as repository or
-organization **Secrets**, not Variables or committed files.
+organization **Secrets**, not Variables or committed files. Upstream keeps those keys in a `release`
+environment that admits only `v*` tags and waits for a maintainer. This fork has no such environment,
+and its tags are `<version>_<fork>`, so the Windows job reads the repository secrets directly.
 
 | Secrets | Purpose |
 | --- | --- |

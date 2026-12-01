@@ -80,19 +80,20 @@ impl App {
         true
     }
 
-    /// 拖进窗口的文件松手在 (`x`, `y`) 处时是否交给终端：落在终端面板里，且有终端标签。
-    pub(crate) fn terminal_takes_drop(&self, x: f32, y: f32) -> bool {
-        self.layout.terminal.contains(x, y) && self.terminal.tab().is_some()
+    /// 拖进窗口的文件在 `(x, y)` 松手时所落入的终端栏。落在面板里且该栏有终端标签时返回栏序号。
+    pub(in crate::app) fn terminal_drop_group(&self, x: f32, y: f32) -> Option<usize> {
+        self.terminal_dock_at(x, y)?;
+        self.terminal_group_at(x, y)
+            .filter(|&at| !self.terminal.group_tabs(at).is_empty())
     }
 
-    /// 文件拖到了终端上（见 [`Self::terminal_takes_drop`]）：在光标处插入加好引号的路径，后面
-    /// 跟一个空格；远端的文件插入在远端主机上的路径。松在不在用的一栏上时先改用那一栏。
+    /// 文件拖到了第 `group` 个终端栏（见 [`Self::terminal_drop_group`]）：在光标处插入加好引号的
+    /// 路径，后面跟一个空格。远端的文件插入在远端主机上的路径。松在不在用的一栏上时先改用那一栏。
     ///
     /// 走粘贴而不是逐键输入。全屏的 agent 开着括号粘贴时，整段路径进入它的输入框，不会被当成
     /// 快捷键；没开括号粘贴的 shell 收到的字节与逐键输入相同。
-    pub(crate) fn drop_path_on_terminal(&mut self, path: &Path) {
-        let (x, y) = self.pointer.mouse;
-        self.focus_terminal_group_at(x, y);
+    pub(in crate::app) fn drop_path_on_terminal(&mut self, group: usize, path: &Path) {
+        self.focus_terminal_group(group);
         let text = dropped_path_text(path);
         let modes = self.terminal.tab().map_or_else(Modes::default, |t| t.modes);
         let mut bytes = Vec::new();
@@ -144,7 +145,9 @@ impl App {
             self.terminal.pending_input = Some(bytes);
             self.new_terminal_tab();
         } else {
-            self.set_terminal_open(true);
+            let dock = self.terminal.group_dock(self.terminal.group_at);
+            self.reveal_terminal_dock(dock);
+            self.set_dock_open(dock, true);
             self.relayout();
             if self.terminal_restart_needs_confirm() {
                 // 不替用户结束还可能在运行的程序：说明原因，由用户自己重新启动。

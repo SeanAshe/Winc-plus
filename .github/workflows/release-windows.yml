@@ -15,6 +15,10 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
+    # Upstream reads signing keys from a `release` environment that admits only `v*` tags and
+    # waits for a maintainer. This fork has no such environment, and its tags are
+    # `<version>_<fork>`. Repository secrets still sign the Windows build; the certificate stays
+    # optional.
     timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: 0
