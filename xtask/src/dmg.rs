@@ -760,6 +760,7 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "ipp",
     "ipr",
     "ixx",
+    "jai",
     "java",
     "jbuilder",
     "jl",
