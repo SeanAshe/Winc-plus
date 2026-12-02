@@ -60,8 +60,8 @@ pub use workspace::prompt::{
 };
 pub use workspace::tree::{
     DirEntry, DirFetch, DirFetched, DirListing, DirScan, EXPAND_DIRS, Entry, EntryKind, Expansion,
-    FolderLinks, Workspace, copy_entry, create_at, list_dir, move_at, natural_cmp, rename_at,
-    segment_name,
+    FolderLinks, Workspace, copy_entry, create_at, list_dir, list_dir_sorted, move_at, natural_cmp,
+    rename_at, segment_name, sort_entries,
 };
 pub use workspace::watch::{Changes, Watcher};
 
@@ -542,6 +542,17 @@ impl Editor {
         let index = self.insert_tab(document);
         self.active = Some(index);
         index
+    }
+
+    /// 接过另一个窗口交来的文档 `document`（由 [`Self::close_everywhere`] 取出）：重新编号，丢掉
+    /// 它在原窗口各窗格里的视图状态和语言服务器的同步状态，再按 [`Self::insert_document`] 放入。
+    ///
+    /// 文本、未保存的修改、撤销记录、光标和书签随文档保留。
+    pub fn adopt_document(&mut self, mut document: Document) -> usize {
+        document.id = self.allocate_id();
+        document.parked = document::Parked::default();
+        document.detach_lsp();
+        self.insert_document(document)
     }
 
     /// 把新文档作为前台窗格的最后一个标签，沿用窗口的只读状态，返回它的标签序号（从 0 起）。
