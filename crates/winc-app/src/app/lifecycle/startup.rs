@@ -189,6 +189,7 @@ impl App {
                 find: Default::default(),
                 goto_input: None,
                 prompt_kind: PromptKind::GoTo,
+                goto_origin: None,
             },
             word_highlights: Vec::new(),
             search_dialog: Default::default(),
@@ -222,6 +223,7 @@ impl App {
             settings: SettingsState::default(),
             format: FormatState::new(formatter()),
             http: Default::default(),
+            hex_copy: Default::default(),
             git: {
                 let mut git = git::GitState::default();
                 git.commit.set_compact(compact);
