@@ -420,8 +420,6 @@ Section "Winc" SEC_MAIN
   !insertmacro InstallRetrying "winc-watch"
   File "${SOURCE}\winc-server-Linux-x86_64"
   File "${SOURCE}\winc-server-Linux-aarch64"
-  File "${SOURCE}\winc-server-Darwin-arm64"
-  File "${SOURCE}\winc-server-Darwin-x86_64"
   File "${SOURCE}\winc-server-Windows-x86_64"
   File "${SOURCE}\winc-server-Windows-aarch64"
   File "${SOURCE}\winc.ico"
