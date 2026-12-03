@@ -1,7 +1,7 @@
 # Releasing winc
 
 Every merge into `main` is a release. It creates the annotated tag `<version>_<fork>`, explicitly
-dispatches the Release workflow on that tag, builds the Windows x64 and ARM64 targets, and publishes one
+dispatches the Release workflow on that tag, builds the Windows x64 target, and publishes one
 GitHub Release. No platform job uploads directly to a Release, and nobody publishes it by hand.
 
 Raise the version on `dev` before opening the pull request into `main`: its "Release version" check
@@ -13,7 +13,7 @@ of releasing it again. To retry a failed build, rerun the Release workflow on th
 | Path | Contents |
 | --- | --- |
 | `.github/workflows/release-tag.yml` | Tags each merge into `main` and starts the Release workflow |
-| `.github/workflows/release.yml` | Entry point: prepare, the Windows x64 and ARM64 builds, and publication |
+| `.github/workflows/release.yml` | Entry point: prepare, the Windows x64 build, and publication |
 | `.github/workflows/release-{prepare,windows}.yml` | Reusable jobs called by `release.yml` |
 | `.github/actions/build-setup/` | Shared source check and toolchain setup; pins the release Rust version |
 | `release/windows/` | `package.ps1` (NSIS, MSI, portable zip), `sign.ps1`, `verify.ps1`, installer templates |
@@ -68,12 +68,11 @@ version (see below). Neither needs a repository Variable.
 | Platform | Release filenames, prefixed with `Winc-<version>-` |
 | --- | --- |
 | Windows x86_64 | `windows-x64-setup.exe`, `windows-x64.msi`, `windows-x64-portable.zip` |
-| Windows ARM64 | `windows-arm64-setup.exe`, `windows-arm64.msi`, `windows-arm64-portable.zip` |
 
 Packages include the terminal helper.
 
-Each release also has two signed appcasts for the in-app updater: `appcast-windows.xml` (x86_64)
-and `appcast-windows-arm64.xml`. They list the NSIS and MSI installers, each with its EdDSA
+Each release also has one signed appcast for the in-app updater: `appcast-windows.xml` (x86_64).
+It lists the NSIS and MSI installers, each with its EdDSA
 signature; the portable zip is a download only. `SHA256SUMS` covers every file.
 
 ### Update channel
@@ -82,8 +81,7 @@ The in-app updater reads this repository's GitHub Releases. The channel URL buil
 `https://github.com/SeanAshe/Winc-plus/releases/latest/download` for both releases and prereleases
 (`releases/latest` is the newest non-prerelease).
 
-An x86_64 build reads `<channel URL>/appcast-windows.xml`. An ARM64 build reads
-`<channel URL>/appcast-windows-arm64.xml`. The appcast's download URLs are
+An x86_64 build reads `<channel URL>/appcast-windows.xml`. The appcast's download URLs are
 `<channel URL>/<file name>`. Publishing a GitHub Release that contains the appcast and the
 packages it lists ships the update. The appcast is signed, so those assets must be uploaded
 unchanged. The channel URL is defined once, in `channelBase` in `release/common/config.mjs`.
@@ -105,7 +103,7 @@ continue to use manual updates.
 Before uploading, the Windows job verifies its packages: it checks signatures and exercises
 NSIS/MSI installation and the update launcher using paths containing spaces.
 
-The publication job requires both verified Windows targets. It refuses missing,
+The publication job requires the verified Windows x64 target. It refuses missing,
 duplicate or unexpected assets, multiple releases for the tag, and replacing an already published
 Release. A failed upload stays unpublished and a retry replaces the same expected asset names,
 then publishes the release. A finished release is live; rerunning the workflow will not replace it.
