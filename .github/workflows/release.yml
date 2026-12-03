@@ -144,22 +144,9 @@ jobs:
       arch: x64
     secrets: inherit
 
-  windows-arm64:
-    name: Windows arm64
-    needs: [prepare, remote-servers, windows-servers]
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    uses: ./.github/workflows/release-windows.yml
-    with:
-      source-sha: ${{ needs.prepare.outputs.source-sha }}
-      arch: arm64
-    secrets: inherit
-
   publish:
     name: Publish release
-    needs: [prepare, windows-x64, windows-arm64]
+    needs: [prepare, windows-x64]
     if: needs.prepare.outputs.release-tag != ''
     runs-on: ubuntu-24.04
     permissions:
@@ -183,7 +170,7 @@ jobs:
           pattern: release-assets-*
           path: release-assets
           merge-multiple: true
-      # One writer uploads SHA256SUMS only after both Windows targets pass verification,
+      # One writer uploads SHA256SUMS only after the Windows x64 build passes verification,
       # then publishes the release. The app reads updates from this repository's Releases.
       - name: Upload release assets
         env:
