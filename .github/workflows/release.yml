@@ -2,6 +2,10 @@ name: Release
 
 # Coordinate shared inputs, native builds and publication in the source ref's
 # context. Tag code must never write caches in the default branch's scope.
+#
+# This fork publishes the Windows x64 package only. Linux remote servers are static and are built
+# with the Windows ones; Darwin servers need Apple's SDK, so they are not part of this package.
+# Publication does not wait on a macOS runner.
 on:
   push:
     tags:
@@ -51,52 +55,11 @@ jobs:
     with:
       release-tag: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
-  remote-servers:
-    name: Remote servers
-    needs: prepare
-    runs-on: macos-26
-    timeout-minutes: 30
-    env:
-      CARGO_INCREMENTAL: 0
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-      - uses: ./.github/actions/build-setup
-        with:
-          target: aarch64-apple-darwin
-          source-sha: ${{ needs.prepare.outputs.source-sha }}
-      # One job builds every remote server, because a package cannot build the others' targets:
-      # the Linux ones are static and need only Rust's linker, the macOS ones need Apple's SDK.
-      - name: Compile remote servers
-        run: cargo xtask server
-      - name: Check the remote servers
-        run: |
-          for binary in target/remote-server/winc-server-Linux-x86_64 target/remote-server/winc-server-Linux-aarch64; do
-            # ELF: cross-built for Linux and only uploaded to hosts.
-            file -b "$binary" | grep -q '^ELF 64-bit'
-          done
-          darwin=target/remote-server/winc-server-Darwin
-          file -b "$darwin-arm64" | grep -q 'Mach-O 64-bit executable arm64'
-          file -b "$darwin-x86_64" | grep -q 'Mach-O 64-bit executable x86_64'
-          # An empty input ends the server at once; a killed or failed process would not exit 0.
-          "$darwin-arm64" </dev/null
-      - uses: actions/upload-artifact@v7
-        with:
-          name: remote-servers
-          path: target/remote-server/winc-server-*
-          compression-level: 0
-          if-no-files-found: error
-          overwrite: true
-
   windows-servers:
     name: Windows remote servers
     needs: prepare
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: 0
     defaults:
@@ -110,15 +73,24 @@ jobs:
         with:
           target: x86_64-pc-windows-msvc
           source-sha: ${{ needs.prepare.outputs.source-sha }}
-      # The Windows servers need the MSVC linker, so only a Windows runner can build them.
+      # Linux servers are static musl and link with Rust's linker. Darwin servers need Apple's
+      # SDK, so `cargo xtask server` skips them on Windows. The Windows package ships the four
+      # servers this job builds.
       - name: Compile remote servers
-        run: cargo xtask server windows
+        run: cargo xtask server
       - name: Check the remote servers
         run: |
+          for binary in target/remote-server/winc-server-Linux-x86_64 target/remote-server/winc-server-Linux-aarch64; do
+            # ELF magic. These are cross-built for Linux and only uploaded to hosts.
+            magic=$(od -An -tx1 -N 4 "$binary" | tr -d ' \n')
+            [ "$magic" = 7f454c46 ]
+          done
           for binary in target/remote-server/winc-server-Windows-x86_64 target/remote-server/winc-server-Windows-aarch64; do
             # PE executables start with "MZ".
             [ "$(head -c 2 "$binary")" = MZ ]
           done
+          test ! -e target/remote-server/winc-server-Darwin-arm64
+          test ! -e target/remote-server/winc-server-Darwin-x86_64
           # Windows starts only files named .exe. An empty input ends the server at once; a killed
           # or failed process would not exit 0.
           cp target/remote-server/winc-server-Windows-x86_64 "$RUNNER_TEMP/winc-server.exe"
@@ -133,7 +105,7 @@ jobs:
 
   windows-x64:
     name: Windows x64
-    needs: [prepare, remote-servers, windows-servers]
+    needs: [prepare, windows-servers]
     permissions:
       contents: read
       id-token: write
