@@ -7,12 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use memchr::{memchr_iter, memchr2_iter};
 
-use crate::file::{
-    BINARY_SNIFF, LARGE_FILE, LINE_CAP, OPEN_LIMIT, UTF16_INLINE, looks_binary, visible_len,
-};
+use crate::file::{BINARY_SNIFF, LARGE_FILE, LINE_CAP, OPEN_LIMIT, looks_binary, visible_len};
 use crate::lines::{LineMatch, collect, for_each_line, joined_matches, joined_text};
 use crate::matcher::Matcher;
-use crate::text::{UTF8_BOM, decode, unicode_escapes_view, utf16_bom, utf16_text, utf16_unmarked};
+use crate::text::{Encoding, UTF8_BOM, decode, file_encoding, unicode_escapes_view, utf16_text};
 
 /// 读文件时每块的大小（字节，256 KiB；测试中为 7 字节）。
 ///
@@ -28,10 +26,8 @@ const BUFFER_MAX: usize = 1 << 20;
 /// 返回值的第二项表示是否有字节按 U+FFFD 替换字符解码。
 ///
 /// 判断规则与打开文件时相同，因此搜出的行号和列与打开后一致：开头 [`BINARY_SNIFF`] 字节含 NUL
-/// 的文件是二进制；不是 UTF-8 时整个读入内存并识别编码；带 BOM 的 UTF-16 在 [`UTF16_INLINE`]
-/// 以内同样整篇解码，超过的不搜索。不带 BOM 的 UTF-16 大文件不搜索。其余大文件按需从磁盘
-/// 读取，只按 `\n` 分行，非 UTF-8 的字节替换为 U+FFFD。`buffer` 是读文件的缓冲，同一线程搜索
-/// 多个文件时复用。
+/// 的文件是二进制；不是 UTF-8 时整个读入内存并识别编码；大文件（按需从磁盘读取）只按 `\n` 分行，非
+/// UTF-8 的大文件按相同的字符编码分块解码后搜索。`buffer` 是同一线程复用的读取缓冲。
 pub fn search_file(
     matcher: &Matcher,
     buffer: &mut Vec<u8>,
@@ -51,19 +47,14 @@ pub fn search_file(
     buffer.clear();
     let mut left = size;
     read_chunk(&mut file, buffer, &mut left, CHUNK.max(BINARY_SNIFF)).ok()?;
-    // 带 BOM 的 UTF-16 在 `UTF16_INLINE` 以内整篇解码，与打开文件相同。不带 BOM 的
-    // UTF-16 大文件无法按需读取，与二进制文件一样不搜索。
-    let inline_utf16 = utf16_bom(buffer) && size <= UTF16_INLINE;
-    if looks_binary(buffer)
-        || (large && utf16_unmarked(buffer).is_some())
-        || (large && utf16_bom(buffer) && !inline_utf16)
-    {
+    let wide = utf16_text(buffer);
+    if looks_binary(buffer) {
         return None;
     }
 
     // `.properties` 的 `\uXXXX` 转义按打开后显示的字符查找（见 `unicode_escapes_view`），行号和
-    // 列与打开后一致。整篇解码的 UTF-16（`UTF16_INLINE` 以内）同样走这里，与打开文件相同。
-    if (!large || inline_utf16) && is_properties(path) {
+    // 列与打开后一致。
+    if !large && is_properties(path) {
         let mut bytes = std::mem::take(buffer);
         bytes.try_reserve_exact(size as usize + 1).ok()?;
         file.read_to_end(&mut bytes).ok()?;
@@ -92,10 +83,9 @@ pub fn search_file(
         return Some((matches, lossy));
     }
 
-    // 跨行查找需要整个文件的内容；按需读取的大文件不支持跨行查找，与文件内查找相同。
-    // 整篇解码的 UTF-16 除外，它的行号与打开后的文本一致。
+    // 跨行查找需要整个文件的内容；大文件（按需从磁盘读取）不支持跨行查找，与文件内查找相同。
     if matcher.is_multiline() {
-        if large && !inline_utf16 {
+        if large {
             return None;
         }
         let mut bytes = std::mem::take(buffer);
@@ -121,19 +111,32 @@ pub fn search_file(
         limit,
         matches: Vec::new(),
         lossy: false,
+        saw_non_ascii: false,
         index: 0,
     };
-    let streamed = if utf16_text(buffer) {
+    let streamed = if wide {
         None
     } else {
         search.run(buffer, &mut file, left, large, cancel)
     };
     drop(file);
     let result = match streamed {
+        // 大文件按 UTF-8 搜过一遍。有非法字节，或在非 ASCII 内容中途达到匹配上限（其后可能
+        // 有非法字节）时，按打开时的规则识别整个文件的编码；需要解码的从头逐块解码再搜一遍，
+        // 不写临时文件。合法的 UTF-8 不再读第二遍。
+        _ if large
+            && !cancel.load(Relaxed)
+            && (wide
+                || streamed.is_some()
+                    && (search.lossy || search.saw_non_ascii && search.matches.len() >= limit)) =>
+        {
+            let first = (!wide).then_some((search.matches, search.lossy));
+            let handle = opened.into_handle();
+            search_decoded(matcher, buffer, &handle, size, limit, cancel, first)
+        }
         Some(()) => Some((search.matches, search.lossy)),
-        // 不是 UTF-8：整个读入内存并识别编码，从头重新搜索。超过 `LARGE_FILE` 的只有
-        // `UTF16_INLINE` 以内的 UTF-16 走这里，更大的文件已在上面跳过。
-        None if !large || inline_utf16 => {
+        // 不是 UTF-8：整个读入内存并识别编码，从头重新搜索（文件不超过 `LARGE_FILE`）。
+        None if !large => {
             let mut bytes = Vec::new();
             bytes.try_reserve_exact(size as usize + 1).ok()?;
             // 从头再读一遍。
@@ -156,6 +159,46 @@ pub fn search_file(
     result
 }
 
+/// 按识别出的编码把大文件逐块解码后重新搜索；`first` 是按 UTF-8 搜过一遍的结果（UTF-16 的文件
+/// 没有），文件可直接按 UTF-8 读取时沿用它。
+fn search_decoded(
+    matcher: &Matcher,
+    buffer: &mut Vec<u8>,
+    file: &winc_backend::fs::Handle,
+    size: u64,
+    limit: usize,
+    cancel: &AtomicBool,
+    first: Option<(Vec<LineMatch>, bool)>,
+) -> Option<(Vec<LineMatch>, bool)> {
+    let check = || match cancel.load(Relaxed) {
+        true => Err(std::io::Error::other("search cancelled")),
+        false => Ok(()),
+    };
+    let found = file_encoding(file, size, None, &check).ok()?;
+    let Some(mut reader) = found.reader(file, size, &check) else {
+        return first.map(|(matches, lossy)| (matches, lossy || found.encoding == Encoding::Lossy));
+    };
+    let mut search = Stream {
+        matcher,
+        limit,
+        matches: Vec::new(),
+        lossy: false,
+        saw_non_ascii: false,
+        index: 0,
+    };
+    buffer.clear();
+    let mut left = u64::MAX;
+    read_chunk(&mut reader, buffer, &mut left, CHUNK.max(BINARY_SNIFF)).ok()?;
+    search.run(buffer, &mut reader, left, true, cancel)?;
+    // 自动识别出的旧式编码有无法解码的字节时，打开后按有损 UTF-8 显示，与第一遍相同。
+    match first {
+        Some((matches, _)) if reader.damaged() && matches!(found.encoding, Encoding::Legacy(_)) => {
+            Some((matches, true))
+        }
+        _ => Some((search.matches, search.lossy || reader.damaged())),
+    }
+}
+
 /// 按块读取并搜索一个文件的状态。
 struct Stream<'a> {
     matcher: &'a Matcher,
@@ -163,6 +206,8 @@ struct Stream<'a> {
     matches: Vec<LineMatch>,
     /// 是否有非 UTF-8 的字节被替换为 U+FFFD（只有大文件会这样）。
     lossy: bool,
+    /// 纯 ASCII 的搜索范围在两种编码下相同，不必为了猜测编码再读文件。
+    saw_non_ascii: bool,
     /// 下一行的行号（从 0 起）。
     index: usize,
 }
@@ -192,6 +237,9 @@ impl Stream<'_> {
         let mut scanned = start;
 
         loop {
+            if large && !self.saw_non_ascii {
+                self.saw_non_ascii = !buffer[scanned..].is_ascii();
+            }
             let eof = left == 0;
             let data = &buffer[start..];
 

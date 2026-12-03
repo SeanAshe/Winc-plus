@@ -34,7 +34,7 @@ use content::Content;
 use editorconfig::FileConfig;
 pub use edits::ByteEdit;
 use edits::EditLog;
-use encoding::{self as charset, Encoding, UTF8_BOM, utf16_unmarked};
+use encoding::{self as charset, Encoding, UTF8_BOM, utf16_text, utf16_unmarked};
 use large::LargeText;
 use winc_preview::image::Picture;
 use winc_preview::table::Table;
@@ -410,8 +410,8 @@ fn changed_lines(old: &ropey::Rope, new: &ropey::Rope) -> (usize, usize, usize) 
     (head, old_n - tail, new_n - tail)
 }
 
+pub(crate) use winc_search::OPEN_LIMIT;
 pub use winc_search::{LARGE_FILE, looks_binary};
-pub(crate) use winc_search::{OPEN_LIMIT, UTF16_INLINE};
 
 /// 本机上的文件 `path` 是否超过 [`LARGE_FILE`]、按大文件打开；远端的文件不查询，返回 `false`。
 pub fn opens_as_large(path: &Path) -> bool {

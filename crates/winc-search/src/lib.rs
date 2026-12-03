@@ -18,8 +18,7 @@ mod walk;
 pub use engine::{Budget, MAX_THREADS, Scope, Searcher, search_parallel};
 pub use exclude::{DEFAULT_EXCLUDE, Rules, excluded, rules_for, set_exclude};
 pub use file::{
-    BINARY_SNIFF, LARGE_FILE, LINE_CAP, OPEN_LIMIT, UTF16_INLINE, complete_prefix, looks_binary,
-    visible_len,
+    BINARY_SNIFF, LARGE_FILE, LINE_CAP, OPEN_LIMIT, complete_prefix, looks_binary, visible_len,
 };
 pub use lines::{LineMatch, for_each_line, search_lines};
 pub use matcher::*;
