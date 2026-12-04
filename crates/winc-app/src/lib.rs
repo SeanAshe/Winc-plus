@@ -326,7 +326,7 @@ pub fn run() {
     // 第一个窗口出示启动本进程时给出的激活令牌，合成器随之结束启动通知。
     app.set_activation(tokens.for_window(is_wayland(&event_loop)));
     app.watch_git_output();
-    winc_editor::proxy::follow_system_proxy(app.config.system_proxy != Some(false));
+    winc_editor::proxy::configure(&app.config);
     // 只打开文件时收起侧栏；打开目录时展开。没有目标时沿用上面的判断（恢复目录则展开）。
     if let Some(show) = args.launch_sidebar() {
         app.set_initial_sidebar(show);
@@ -435,6 +435,21 @@ pub(crate) fn open_targets(editor: &mut Editor, args: &cli::Args) -> Opened {
     let mut project = None;
     let local = args.targets.iter();
     for target in local.filter(|t| !winc_backend::is_remote(&t.path)) {
+        if args.add {
+            let result = match &mut editor.workspace {
+                Some(workspace) => workspace.add_folder(&target.path).map(|_| ()),
+                None => editor.open_folder(&target.path),
+            };
+            if let Err(e) = result {
+                let (path, error) = (target.path.display().to_string(), e.to_string());
+                problems.push(winc_i18n::t!(
+                    "cmd-cli-open-failed",
+                    path = path,
+                    error = error
+                ));
+            }
+            continue;
+        }
         let is_project = app::workspace::project::is_project(&target.path);
         if is_project && !args.one_off() {
             project.get_or_insert_with(|| target.path.clone());
@@ -511,11 +526,20 @@ fn hand_over(args: &cli::Args, tokens: &instance::LaunchTokens) -> bool {
         base: instance::absolute(&m.base),
         result: instance::absolute(&m.result),
     });
+    let token = tokens.forwarded().map(str::to_owned);
+    if args.add {
+        return instance::forward_to_app(&instance::Launch {
+            folders: targets.map(|target| target.path).collect(),
+            token,
+            ..Default::default()
+        });
+    }
     instance::forward_to_app(&instance::Launch {
         targets: targets.collect(),
+        folders: Vec::new(),
         diffs: diffs.collect(),
         merges: merges.collect(),
-        token: tokens.forwarded().map(str::to_owned),
+        token,
     })
 }
 
