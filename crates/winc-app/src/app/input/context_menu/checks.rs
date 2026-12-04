@@ -23,8 +23,8 @@ impl App {
     pub(in crate::app) fn menu_check(&self, command: MenuCommand) -> Option<bool> {
         // 设置中的默认语言：当前的设置打勾。
         let target = self.overlays.context_menu.as_ref().map(|menu| &menu.target);
-        if let Some(&MenuTarget::LspServer(id)) = target {
-            return Some(self.lsp_menu_checked(id, command));
+        if let Some(&MenuTarget::LspServer(id, slot)) = target {
+            return Some(self.lsp_menu_checked(id, slot, command));
         }
         if let Some(MenuTarget::DefaultLanguage) = target {
             let chosen = self.default_language().map(|language| language.id);
@@ -42,6 +42,11 @@ impl App {
         if let MenuCommand::RunSelect(i) = command {
             let current = self.run.current();
             return Some(current.is_some_and(|c| self.run.list.get(i) == Some(c)));
+        }
+        if let MenuCommand::MergeBlame(part) = command {
+            let id = self.editor.active()?.id;
+            let panes = self.review_panes(id)?;
+            return Some(*panes.blamed.get(part)?);
         }
         if command == MenuCommand::ToggleBlame {
             let doc = self.editor.active();

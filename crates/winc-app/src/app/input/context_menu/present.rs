@@ -73,6 +73,8 @@ impl App {
     /// 文件树中点中的那一行先被选中，点在空白处表示根目录。其他位置没有菜单。设置浮层或
     /// 快速打开面板打开时不处理，点在卡片、补全列表等遮挡下方的部件上时也不处理。
     pub(in crate::app) fn context_click(&mut self, x: f32, y: f32) {
+        // 审阅三栏：右键在哪一栏，菜单里就只给那一栏的「逐行追溯」；其他位置一律清掉。
+        self.git.merge.menu_part = self.merge_review_part_at(x, y);
         if self.settings.open
             && let Some(SettingsPart::KeyRow(action)) = self.settings_part_at(x, y)
         {
@@ -129,6 +131,8 @@ impl App {
                 MenuTarget::LogFile(i, path)
             } else if let Some(index) = self.log_branch_context_target(x, y) {
                 MenuTarget::BranchOps(index)
+            } else if let Some(oids) = self.log_range_context_target(x, y) {
+                MenuTarget::LogCommits(oids)
             } else if let Some(oid) = self.log_context_target(x, y) {
                 MenuTarget::LogCommit(oid)
             } else {
@@ -180,6 +184,8 @@ impl App {
             MenuTarget::LogFile(i, path)
         } else if let Some(index) = self.log_branch_context_target(x, y) {
             MenuTarget::BranchOps(index)
+        } else if let Some(oids) = self.log_range_context_target(x, y) {
+            MenuTarget::LogCommits(oids)
         } else if let Some(oid) = self.log_context_target(x, y) {
             MenuTarget::LogCommit(oid)
         } else if let Some(id) = self.diff_gutter_at(x, y) {
@@ -200,6 +206,12 @@ impl App {
         } else if self.combined_active() && self.layout.editor.contains(x, y) {
             // 「未提交的更改」中段头、工具栏上没有菜单；差异上的菜单由那一段弹出。
             return;
+        } else if self.in_merge_pane(x, y) {
+            // 三栏合并的两侧不在 `layout.editor` 里（那里只是结果一栏），右键同样弹编辑区的菜单。
+            let Some(id) = self.editor.active().map(|d| d.id) else {
+                return;
+            };
+            MenuTarget::Editor(id)
         } else if let Some(id) = self.editor_context_target(x, y) {
             MenuTarget::Editor(id)
         } else {
@@ -416,7 +428,7 @@ impl App {
     /// 目标文档已不存在时不弹出。
     pub(in crate::app) fn open_context_menu(&mut self, target: MenuTarget, at: (f32, f32)) {
         // 提交菜单里的操作都在日志所在的仓库里做：先换到这个仓库，菜单按它的分支列出。
-        if matches!(target, MenuTarget::LogCommit(_)) {
+        if matches!(target, MenuTarget::LogCommit(_) | MenuTarget::LogCommits(_)) {
             self.follow_log_root();
         }
         if let MenuTarget::Terminal(id, _) | MenuTarget::TerminalTab(id) = &target
@@ -511,7 +523,7 @@ impl App {
                 .map(|i| MenuEntry::Item(MenuCommand::RightClick(i), true))
                 .collect(),
             &MenuTarget::Font(setting) => font_menu(setting, self.font_value(setting).as_deref()),
-            &MenuTarget::LspServer(id) => self.lsp_server_menu(id),
+            &MenuTarget::LspServer(id, slot) => self.lsp_server_menu(id, slot),
             MenuTarget::AddLspLanguage => self.lsp_language_menu(),
             &MenuTarget::Tool(task, id) => {
                 let row = self.settings.tool_row(tool_setting(task, id));
@@ -651,6 +663,18 @@ impl App {
                     menu.push(MenuEntry::Separator);
                     menu.extend(lsp);
                     menu.extend(self.lsp_editor_commands(*id));
+                }
+                // 三栏审阅：右键在哪一栏就只给那一栏的「逐行追溯」，与并排差异同一个入口。
+                if let Some(part) = self
+                    .git
+                    .merge
+                    .menu_part
+                    .filter(|_| self.review_panes(*id).is_some())
+                {
+                    menu.extend([
+                        MenuEntry::Separator,
+                        MenuEntry::Item(MenuCommand::MergeBlame(part), true),
+                    ]);
                 }
                 // Git 模块开着、文件在仓库里：最后是所选代码的历史和「逐行追溯」开关。
                 if in_repo {
@@ -1029,13 +1053,19 @@ impl App {
                     .chain(rc.into_iter().filter(|_| self.latex_rc_skipped()))
                     .collect()
             }
-            MenuTarget::RunConfigs => (0..self.run.list.len())
-                .map(|i| MenuEntry::Item(MenuCommand::RunSelect(i), true))
-                .chain([
-                    MenuEntry::Separator,
-                    MenuEntry::Item(MenuCommand::RunEdit, true),
-                ])
-                .collect(),
+            MenuTarget::RunConfigs => {
+                // 各目录的配置之间以分隔线隔开。
+                let mut entries = Vec::new();
+                for (i, entry) in self.run.list.iter().enumerate() {
+                    if i > 0 && self.run.list[i - 1].folder != entry.folder {
+                        entries.push(MenuEntry::Separator);
+                    }
+                    entries.push(MenuEntry::Item(MenuCommand::RunSelect(i), true));
+                }
+                entries.push(MenuEntry::Separator);
+                entries.push(MenuEntry::Item(MenuCommand::RunEdit, true));
+                entries
+            }
             MenuTarget::NewTab => {
                 let mut entries = vec![
                     MenuEntry::Item(MenuCommand::NewUntitled, true),
@@ -1067,6 +1097,10 @@ impl App {
                 self.relative_path(path).is_some(),
                 self.can_reveal_file(path),
             ),
+            MenuTarget::LogCommits(oids) => {
+                let enabled = self.log_commits_squashable(oids);
+                vec![MenuEntry::Item(MenuCommand::LogSquashCommits, enabled)]
+            }
             MenuTarget::LogCommit(oid) | MenuTarget::HistoryCommit(oid) => {
                 let in_log = matches!(target, MenuTarget::LogCommit(_));
                 let commit = self.log_commit(oid, in_log);
@@ -1143,13 +1177,16 @@ impl App {
             | MenuTarget::Diff(..)
             | MenuTarget::DiffGutter(..)
             | MenuTarget::Markdown(_)
-            | MenuTarget::LogCommit(_) => Context::Editor,
+            | MenuTarget::LogCommit(_)
+            | MenuTarget::LogCommits(_) => Context::Editor,
             MenuTarget::Terminal(..) | MenuTarget::TerminalTab(_) => Context::Terminal,
             MenuTarget::SearchResult(..) => Context::Panel,
             MenuTarget::CommitFile(_) | MenuTarget::Repository(_) => Context::Changes,
             _ => Context::Other,
         };
-        // 状态栏的菜单行为类似弹出式按钮：当前选中的项显示在被点击的位置上。
+        // 状态栏的菜单行为类似弹出式按钮：系统菜单把当前选中的项显示在被点击的位置上（可以超出
+        // 窗口）；窗口内的菜单附在状态栏上方（见 `App::open_status_menu`）。
+        #[cfg(target_os = "macos")]
         let at_checked = matches!(target, MenuTarget::Indent(_) | MenuTarget::LineEnding(_));
         // 拆分按钮的菜单：`at` 是菜单的右上角，菜单往左展开。
         let right_aligned = matches!(
@@ -1186,7 +1223,7 @@ impl App {
                 | MenuTarget::OptionAsMeta
                 | MenuTarget::RightClick
                 | MenuTarget::Font(_)
-                | MenuTarget::LspServer(_)
+                | MenuTarget::LspServer(..)
                 | MenuTarget::Tool(..)
         );
         // 设置中语言、字体等选项的菜单不窄于弹出它的控件。
@@ -1263,7 +1300,7 @@ impl App {
         if !cfg!(target_os = "macos") || self.window.handle.is_none() {
             let rows = self.popup_rows(&entries, context, &mut 0);
             if let Some(menu) = &mut self.overlays.context_menu {
-                let mut popup = PopupMenu::new(rows, at, (at_checked, right_aligned));
+                let mut popup = PopupMenu::new(rows, at, right_aligned);
                 popup.min_width = min_width;
                 menu.popup = Some(popup);
             }

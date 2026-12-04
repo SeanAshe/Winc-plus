@@ -110,7 +110,7 @@ impl App {
                 line_tokens: Default::default(),
                 minimap: Default::default(),
                 max_scroll_x: None,
-                line_widths: ((winc_editor::DocumentId(0), 0, 0), Default::default()),
+                line_widths: ((winc_editor::DocumentId(0), 0, 0, 0), Default::default()),
                 ruler_cache: None,
                 highlight_pending: false,
                 brace_cache: None,
@@ -263,6 +263,8 @@ impl App {
                 fullscreen: false,
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
+                #[cfg(all(unix, not(target_os = "macos")))]
+                handoff: None,
             },
         };
         if app.config.vim_enabled == Some(true) {

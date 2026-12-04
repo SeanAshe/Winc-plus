@@ -438,6 +438,8 @@ impl App {
         self.place_outline_column();
         self.place_window_controls();
         self.place_panes();
+        // 编辑区宽度已定：合并提交的审阅按它决定显示三栏还是两栏差异，之后的排布按结果进行。
+        self.fit_merge_review();
         // 查找条放在差异标题栏下面，「未提交的更改」（含换进某一段期间）放在工具栏和段头下面，
         // 不遮住按钮。拆分时窗格会重新放置查找条，因此在窗格之后下移。
         let doc = self.editor.active().map(|d| d.id);
@@ -451,13 +453,6 @@ impl App {
             self.layout.search.y += top;
         }
         self.place_editor_parts();
-        // 快速打开以整个窗口为基准，侧栏和终端的宽度不影响其位置。
-        if self.overlays.picker.open && self.picker_in_text_mode() {
-            let window = self.layout.window;
-            let width = PICKER_WIDTH.min(window.w - 48.0).max(0.0);
-            self.layout.picker.w = width;
-            self.layout.picker.x = (window.x + (window.w - width) / 2.0).round();
-        }
         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
         self.place_places();
         self.place_git_picker();
@@ -711,12 +706,8 @@ impl App {
             for rect in [&mut l.top_bar, &mut l.tabs, &mut l.editor, &mut l.text] {
                 rect.w = (rect.w - shrink).max(0.0);
             }
-            // 查找条贴着编辑区右边；⌘P 面板在编辑区里居中，放不下时变窄。
+            // 查找条贴着编辑区右边。
             l.search.x -= shrink;
-            if l.picker.w > 0.0 {
-                l.picker.w = l.picker.w.min(l.editor.w - 48.0).max(0.0);
-                l.picker.x = (l.editor.x + (l.editor.w - l.picker.w) / 2.0).round();
-            }
             let top = l.top_bar.y;
             let h = l.editor.bottom() - top;
             (

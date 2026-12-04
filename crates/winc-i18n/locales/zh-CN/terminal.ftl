@@ -38,6 +38,7 @@ terminal-quoted-command = 「{ $command }」
 terminal-command-failed = { $name }失败，退出码 { $code }（{ $duration }）
 terminal-command-finished = { $name }已完成（{ $duration }）
 terminal-command-copied = 已复制命令
+terminal-output-restored = 以上是上次的输出
 terminal-no-failed-commands = 无失败的命令
 terminal-no-error-location = 最后一条失败命令的输出中未找到文件位置
 terminal-error-position = 错误 { $index }/{ $total }：{ common-key-enter } 打开
@@ -46,6 +47,9 @@ terminal-folded-lines-unit = { $count ->
     }
 terminal-selection-copied = 已复制所选内容
 terminal-link-open-failed = 无法打开链接：{ $error }
+terminal-port-forwarded = { $host } 的端口 { $remote } 已转发到本机的 { $local }
+terminal-port-forward-failed = 无法转发 { $host } 的端口 { $remote }：{ $error }
+terminal-port-not-listening = { $host } 的端口 { $remote } 上没有程序在监听
 terminal-notification = { $title }：{ $body }
 
 ## 查找
@@ -108,6 +112,7 @@ terminal-python-auto-detail = 项目的虚拟环境、uv 或 Poetry，否则为�
 terminal-python-chosen = Python 解释器：{ $name }
 terminal-python-remote = 远端的目录不支持选择 Python 解释器
 terminal-run-config-problem = 运行配置（.winc/run.json）：{ $problem }
+terminal-run-config-problem-in = 「{ $folder }」中的运行配置（.winc/run.json）：{ $problem }
 terminal-run-create-failed = 无法创建运行配置：{ $error }
 terminal-run-add = 添加运行配置
 terminal-run-remote = 远端主机上的目录没有运行配置

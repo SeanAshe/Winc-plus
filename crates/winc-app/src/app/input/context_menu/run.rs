@@ -58,6 +58,11 @@ impl App {
                 }
             }
             MenuTarget::LogCommit(oid) => self.run_log_commit_command(command, &oid, true),
+            MenuTarget::LogCommits(oids) => {
+                if command == MenuCommand::LogSquashCommits {
+                    self.start_squash_commits(oids);
+                }
+            }
             MenuTarget::HistoryCommit(oid) => self.run_log_commit_command(command, &oid, false),
             MenuTarget::LogFile(i, path) => self.run_log_file_command(command, i, path),
             MenuTarget::SearchResult(path, m) => self.run_search_result_command(command, path, m),
@@ -517,7 +522,7 @@ impl App {
             MenuTarget::Tool(task, id) => {
                 self.settings_choose_tool(tool_setting(task, id), command)
             }
-            MenuTarget::LspServer(id) => self.settings_choose_lsp(id, command),
+            MenuTarget::LspServer(id, slot) => self.settings_choose_lsp(id, slot, command),
             MenuTarget::AddLspLanguage => {
                 if let MenuCommand::Language(i) = command
                     && let Some(&language) = winc_syntax::languages().get(i)
@@ -806,6 +811,7 @@ impl App {
         }
         match command {
             MenuCommand::ToggleBlame => self.toggle_blame(),
+            MenuCommand::MergeBlame(part) => self.toggle_merge_blame(part),
             MenuCommand::GitAction(action) => {
                 self.run_action(action);
             }

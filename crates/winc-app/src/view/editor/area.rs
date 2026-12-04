@@ -316,6 +316,7 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
     }
     app.hits.merge = merge_hits;
     app.hits.lsp_diagnostics.extend(scratch.lsp_hits);
+    app.hits.inlays.extend(scratch.inlay_hits);
     if scratch.lsp_actions.is_some() {
         app.hits.lsp_actions = scratch.lsp_actions;
     }
@@ -491,6 +492,8 @@ struct Scratch {
     http_hits: LineHits,
     /// 这一帧所绘制的诊断及其提示。
     lsp_hits: Vec<crate::app::hits::DiagnosticHit>,
+    /// 本帧绘制的内联提示各部分的命中范围。
+    inlay_hits: Vec<crate::app::hits::InlayHit>,
     /// 逐行复用：本行标为未使用的诊断覆盖的列（相对 `Row::chars`），升序且互不重叠。
     faded: Vec<Range<usize>>,
     /// 当前文档可用的快速修复按钮。
@@ -531,6 +534,7 @@ impl Scratch {
             inline_blame_hit: None,
             http_hits: Vec::new(),
             lsp_hits: Vec::new(),
+            inlay_hits: Vec::new(),
             faded: Vec::new(),
             lsp_actions: None,
             ime_cursor: None,
@@ -579,10 +583,12 @@ struct Row<'r> {
     breaks: Breaks,
     /// 按列对齐时各字符的单元格位置、所属的列和分隔符。
     aligned: Option<(&'r [usize], &'r [usize], char)>,
+    /// 各字符之前内联提示的虚拟宽度；按窗口读取的长行和截断的行没有提示。
+    gaps: text::Gaps<'r>,
     /// 本行是否已折叠。
     collapsed: bool,
-    /// 第 `i` 项是 `chars` 的前 `i` 个字符末尾所在的单元格（含 `base`）；首次使用时计算
-    /// （见 `Screen::place`），一行中的标记无论多少只计算一次。
+    /// 第 `i` 项是 `chars` 的前 `i` 个字符末尾所在的单元格（含 `base` 和内联提示，不含第 `i` 列
+    /// 之前的提示）；首次使用时计算（见 `Screen::place`），一行中的标记无论多少只计算一次。
     prefix: std::cell::OnceCell<Vec<usize>>,
 }
 
@@ -667,14 +673,18 @@ impl Screen<'_> {
         let p = &*self.app.palette;
         let editor = self.app.layout.editor;
         let clip = Rect::new(editor.x, self.text_rect.y, editor.w, self.text_rect.h);
-        // 冲突在两侧各有一段，底色半透明，只按第一侧绘制，避免叠加后颜色加深。
+        // 冲突和审阅出来的冲突解决在两侧各有一段，底色半透明，只按第一侧绘制，避免叠加后
+        // 颜色加深。
         let segments = (aligned.iter().enumerate()).flat_map(|(side, align)| {
-            (align.segments().iter()).filter(move |segment| side == 0 || segment.conflict.is_none())
+            (align.segments().iter()).filter(move |segment| {
+                side == 0 || (segment.conflict.is_none() && !segment.resolved)
+            })
         });
         for segment in segments {
             let shade = match segment.conflict {
                 Some(_) if !self.doc.folds().is_collapsed(segment.file.start) => continue,
                 Some(_) => git::merge::conflict_shade(p),
+                None if segment.resolved => git::merge::conflict_shade(p),
                 None => git::merge::merged_shade(p, segment),
             };
             let (color, edge) = (shade.line, shade.edge);
