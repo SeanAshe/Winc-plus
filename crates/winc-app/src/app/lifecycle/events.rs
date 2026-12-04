@@ -478,6 +478,10 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::HoveredFile(_) => self.hover_file(),
             WindowEvent::HoveredFileCancelled => self.end_file_hover(),
             WindowEvent::DroppedFile(path) => self.drop_file(&path),
+            #[cfg(all(unix, not(target_os = "macos")))]
+            WindowEvent::ActivationTokenDone { serial, token } => {
+                self.activation_token_done(serial, token);
+            }
             _ => {}
         }
     }
@@ -551,6 +555,7 @@ impl App {
             UserEvent::RemoteStage => self.remote_stage_changed(),
             UserEvent::RemoteHealth => self.request_redraw(),
             UserEvent::RemoteClosed(target) => self.remote_closed(&target),
+            UserEvent::PortForwarded(done) => self.port_forwarded(*done),
             UserEvent::RemoteShells => {
                 self.relayout();
                 self.request_redraw();

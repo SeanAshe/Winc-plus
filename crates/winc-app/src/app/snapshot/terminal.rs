@@ -7,6 +7,7 @@ mod editor;
 mod find;
 mod groups;
 mod input;
+mod outputs;
 mod paste;
 mod python;
 mod reopen;

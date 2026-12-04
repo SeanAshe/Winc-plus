@@ -107,8 +107,8 @@ impl SettingsPage {
         };
         match self {
             SettingsPage::General => {
-                // 「关闭窗口后退出」只在 macOS 上列出：其他平台上关闭最后一个窗口总是退出。
-                let mut saving = vec![S::AutoSave, S::HotExit, S::ConfirmClose];
+                // 「随最后一个窗口退出」只在 macOS 上列出：其他平台上关闭最后一个窗口总是退出。
+                let mut saving = vec![S::AutoSave, S::HotExit, S::ConfirmClose, S::CloseWhenEmpty];
                 if cfg!(target_os = "macos") {
                     saving.push(S::QuitOnLastWindowClose);
                 }
@@ -313,6 +313,7 @@ impl SettingsPage {
                     S::TerminalCopyOnSelect,
                     S::TerminalRightClick,
                     S::TerminalConfirmClose,
+                    S::TerminalRestoreOutput,
                     S::TerminalApplicationPriority,
                 ];
                 // 其他平台的 Alt 一律视为 Meta，不列出该项。
@@ -441,9 +442,9 @@ impl SettingsPage {
                 ]
             }
             SettingsPage::LanguageServices => {
-                let servers = listed.lsp.iter().map(|&id| S::LspCommand(id));
+                let servers = listed.lsp.iter().map(|&(id, slot)| S::LspCommand(id, slot));
                 vec![
-                    plain(vec![S::LspAutoStart]),
+                    plain(vec![S::LspAutoStart, S::LspInlayHints]),
                     // 与格式化页相同：没有列出的语言时只有「添加语言…」。
                     group(
                         t!("settings-section-lsp-servers"),
@@ -487,9 +488,11 @@ impl Setting {
             S::Language | S::RestoreFolder | S::NewFileOnStartup | S::RestoreWindow => {
                 SettingsPage::General
             }
-            S::AutoSave | S::HotExit | S::ConfirmClose | S::QuitOnLastWindowClose => {
-                SettingsPage::General
-            }
+            S::AutoSave
+            | S::HotExit
+            | S::ConfirmClose
+            | S::CloseWhenEmpty
+            | S::QuitOnLastWindowClose => SettingsPage::General,
             S::CheckUpdates | S::Proxy => SettingsPage::General,
             S::Theme | S::LightTheme | S::DarkTheme | S::UiFont | S::UiSize | S::FontWeight => {
                 SettingsPage::Appearance
@@ -555,7 +558,7 @@ impl Setting {
                 SettingsPage::Format
             }
             S::FixCommand(_) | S::AddLanguage | S::AddFixLanguage => SettingsPage::Format,
-            S::LspAutoStart | S::LspCommand(_) | S::AddLspLanguage => {
+            S::LspAutoStart | S::LspInlayHints | S::LspCommand(..) | S::AddLspLanguage => {
                 SettingsPage::LanguageServices
             }
             S::TerminalShell | S::TerminalPosition | S::TerminalTabPosition | S::TerminalFont => {
@@ -570,7 +573,9 @@ impl Setting {
             S::TerminalConfirmClose | S::TerminalPrompt | S::TerminalShellIntegration => {
                 SettingsPage::Terminal
             }
-            S::TerminalApplicationPriority | S::TerminalOptionAsMeta => SettingsPage::Terminal,
+            S::TerminalRestoreOutput | S::TerminalApplicationPriority | S::TerminalOptionAsMeta => {
+                SettingsPage::Terminal
+            }
             S::GitPath
             | S::GitOpenWorktree
             | S::GitLogPlacement
