@@ -496,9 +496,12 @@ impl App {
             MenuTarget::BackgroundImage => background_menu(),
             MenuTarget::BackgroundFit => background_fit_menu(),
             MenuTarget::TextWidth => text_width_menu(),
-            MenuTarget::SplitPreviewPosition => [false, true]
+            MenuTarget::SplitPreviewPosition => (winc_config::SplitPosition::ALL.into_iter())
+                .map(|position| MenuEntry::Item(MenuCommand::SplitPreviewPosition(position), true))
+                .collect(),
+            MenuTarget::OutlinePosition => [false, true]
                 .into_iter()
-                .map(|left| MenuEntry::Item(MenuCommand::SplitPreviewPosition(left), true))
+                .map(|right| MenuEntry::Item(MenuCommand::OutlinePosition(right), true))
                 .collect(),
             MenuTarget::DefaultLanguage => document_language_menu(false, &[]),
             MenuTarget::TerminalPosition => terminal_position_menu(),
@@ -521,7 +524,7 @@ impl App {
                 let current = root.and_then(|r| self.state.recent.iter().position(|p| p == r));
                 let mut menu: Vec<MenuEntry> = Vec::new();
                 menu.extend(project_menu(
-                    self.state.recent.len().min(winc_config::RECENT_IN_MENU),
+                    self.state.recent.len(),
                     current,
                     root.is_some(),
                     crate::system::wsl_distributions().len(),
@@ -877,6 +880,11 @@ impl App {
                     movable,
                 );
                 let doc = &docs[index];
+                // 与当前标签、其他标签比较：这个标签不能比较时都没有；右键的就是当前标签时前一项
+                // 不可用，其他标签列在子菜单中。
+                if crate::app::editor::compare::comparable(doc) {
+                    menu.extend(self.compare_tab_entries(*id));
+                }
                 if path.is_some_and(|path| self.can_run_script(path)) {
                     menu.extend([
                         MenuEntry::Separator,
@@ -1171,6 +1179,7 @@ impl App {
                 | MenuTarget::BackgroundFit
                 | MenuTarget::TextWidth
                 | MenuTarget::SplitPreviewPosition
+                | MenuTarget::OutlinePosition
                 | MenuTarget::DefaultLanguage
                 | MenuTarget::TerminalPosition
                 | MenuTarget::TerminalTabPosition
@@ -1203,6 +1212,7 @@ impl App {
             MenuTarget::BackgroundFit => Some(Setting::BackgroundFit),
             MenuTarget::TextWidth => Some(Setting::TextWidth),
             MenuTarget::SplitPreviewPosition => Some(Setting::SplitPreviewPosition),
+            MenuTarget::OutlinePosition => Some(Setting::OutlinePosition),
             MenuTarget::DefaultLanguage => Some(Setting::DefaultLanguage),
             MenuTarget::TerminalPosition => Some(Setting::TerminalPosition),
             MenuTarget::TerminalTabPosition => Some(Setting::TerminalTabPosition),

@@ -86,7 +86,7 @@ pub struct Config {
     /// macOS 上关闭最后一个窗口时是否退出应用，默认为否（应用留在程序坞中）；其他平台上关闭
     /// 最后一个窗口总是退出。
     pub quit_on_last_window_close: Option<bool>,
-    /// 启动时打开上次退出时打开的目录和标签，默认为开。
+    /// 启动时打开上次退出时打开的目录和标签，没有打开目录时恢复当时的文件标签，默认为开。
     ///
     /// 关闭后每次启动都显示开始页；命令行指定了目录或文件时仍然打开。
     pub restore_folder: Option<bool>,
@@ -133,8 +133,11 @@ pub struct Config {
     pub cursor_style: Option<CursorStyle>,
     /// 编辑区和输入框的光标是否闪烁，默认为是；终端光标由 `terminal_cursor_blinking` 决定。
     pub cursor_blinking: Option<bool>,
-    /// 在侧栏文件视图的底部显示大纲（当前文件的函数、类型、标题），默认为是。
+    /// 显示大纲（当前文件的函数、类型、标题），默认为是。
     pub outline: Option<bool>,
+    /// 大纲放在编辑区右侧单独的一栏，而不是侧栏文件视图的底部，默认为否。配置中写作
+    /// `editor.outlinePosition`，取值为 `sidebar` 或 `right`。
+    pub outline_right: Option<bool>,
     /// 何时显示空格和制表符，默认为选中时。
     pub render_whitespace: Option<RenderWhitespace>,
     /// 在行尾标出该行的换行符（LF、CRLF 或 CR），默认为否。
@@ -179,9 +182,9 @@ pub struct Config {
     pub markdown_remote_images: Option<bool>,
     /// Markdown 预览正文的最大宽度，默认为 [`TextWidth::Standard`]。
     pub markdown_text_width: Option<TextWidth>,
-    /// 分栏时预览的位置。配置中写作 `markdown.splitPreviewPosition`，取值为 `left` 或
-    /// `right`，默认为右侧。
-    pub split_preview_left: Option<bool>,
+    /// 分栏时预览的位置。配置中写作 `markdown.splitPreviewPosition`，取值为 `right`、
+    /// `left`、`bottom` 或 `top`，默认为右侧。
+    pub split_preview_position: Option<SplitPosition>,
     /// Markdown 预览正文的字体，写法同 [`Config::editor_font`]；未设置时与界面字体相同。
     pub markdown_font: Option<String>,
     /// Markdown 预览正文的字号（点）；未设置时随编辑区字号按比例变化。
@@ -191,6 +194,9 @@ pub struct Config {
     /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
     /// 写从 1 起的行号。
     pub markdown_line_numbers: Option<bool>,
+    /// Markdown 预览左侧是否显示标题目录（每个标题一条横线，鼠标停留时展开为标题列表），默认
+    /// 为是。
+    pub markdown_outline: Option<bool>,
     /// Markdown 预览是否允许拖动块和列表项调整顺序，默认为否。
     pub markdown_drag: Option<bool>,
     /// Markdown 文件的源代码是否也使用写作快捷键（标题、列表、链接等），默认为是；可编辑的
@@ -320,7 +326,7 @@ pub struct Config {
     /// 远端的文件在这些目录之内时，「在文件管理器中显示」「用默认应用打开」改为对本机上
     /// 对应的位置执行；默认没有。键已规范：路径中没有空段、`.` 和 `..`。
     pub remote_local_folders: BTreeMap<String, String>,
-    /// 键位方案：`idea` 或 `vscode`；没写时用 `idea`。
+    /// 键位方案：`idea`、`vscode` 或 `eclipse`；没写时用 `idea`。
     pub keymap: Option<String>,
     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
     pub shortcuts: BTreeMap<String, Vec<String>>,
@@ -808,6 +814,35 @@ pub enum TextWidth {
 impl TextWidth {
     /// 全部选项，顺序与设置中菜单的顺序一致。
     pub const ALL: [TextWidth; 3] = [TextWidth::Standard, TextWidth::Wide, TextWidth::Full];
+}
+
+/// 分栏时预览所在的位置：左右分栏时在右侧或左侧，上下分栏时在下方或上方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SplitPosition {
+    /// 右侧。
+    #[default]
+    Right,
+    /// 左侧。
+    Left,
+    /// 下方。
+    Bottom,
+    /// 上方。
+    Top,
+}
+
+impl SplitPosition {
+    /// 全部选项，顺序与设置中菜单的顺序一致。
+    pub const ALL: [SplitPosition; 4] = [Self::Right, Self::Left, Self::Bottom, Self::Top];
+
+    /// 是否上下分栏。
+    pub fn vertical(self) -> bool {
+        matches!(self, Self::Bottom | Self::Top)
+    }
+
+    /// 预览是否在前（左侧或上方），源代码在后。
+    pub fn preview_first(self) -> bool {
+        matches!(self, Self::Left | Self::Top)
+    }
 }
 
 /// 背景图在窗口中的显示方式。
