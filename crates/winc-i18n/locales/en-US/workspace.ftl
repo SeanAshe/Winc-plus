@@ -45,6 +45,11 @@ workspace-tree-open-folder-hint-key = { $key } to open a folder
 workspace-tree-open-folder-hint = Open a folder
 workspace-tree-empty = This folder is empty
 workspace-tree-empty-hint = Double-click here to create a file
+workspace-tree-filter-placeholder = Filter by name
+workspace-tree-filter = Filter the tree by name
+workspace-tree-visual = Visual selection
+workspace-tree-no-match = No matching files
+workspace-tree-no-match-hint = Only expanded folders are searched
 workspace-tree-rename-placeholder = New name
 workspace-tree-create-placeholder = Name (use / to create subfolders)
 workspace-tree-copy-failed = Couldn’t copy “{ $name }”: { $error }
@@ -441,6 +446,7 @@ workspace-status-update-pacman = Run sudo pacman -Syu to update Winc
 workspace-status-update-scoop = Run scoop update winc to update Winc
 workspace-status-not-shown = Not shown: { $features }
 workspace-status-position-selected = { $position } ({ $count } selected)
+workspace-status-position-lines = { $position } ({ $lines } lines, { $count } selected)
 workspace-status-words =
     { $count ->
         [one] { $count } word
@@ -611,4 +617,5 @@ workspace-backup-failed = Couldn’t back up unsaved changes: { $error }
 workspace-recent-clear = Clear
 workspace-recent-clear-title = Clear Recent?
 workspace-recent-clear-detail = Only recent records will be removed. Files and folders on disk will stay as they are.
+workspace-recent-more = More…
 workspace-recent-remote = { $name } ({ $host })

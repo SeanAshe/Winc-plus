@@ -368,6 +368,18 @@ const EDITOR: &[Field] = &[
     },
     bool_field!("outline", outline),
     Field {
+        key: "outlinePosition",
+        read: |config, value, name, problems| match value.as_str() {
+            Some("right") => config.outline_right = Some(true),
+            Some("sidebar") => config.outline_right = Some(false),
+            _ => problems.push(t!("config-outline-position-invalid", name = name)),
+        },
+        write: |config| {
+            let right = config.outline_right?;
+            Some(Json::String(if right { "right" } else { "sidebar" }.into()))
+        },
+    },
+    Field {
         key: "renderWhitespace",
         read: |config, value, name, problems| {
             config.render_whitespace = match value.as_str() {
@@ -509,14 +521,26 @@ const TREE: &[Field] = &[
 const MARKDOWN: &[Field] = &[
     Field {
         key: "splitPreviewPosition",
-        read: |config, value, name, problems| match value.as_str() {
-            Some("right") => config.split_preview_left = Some(false),
-            Some("left") => config.split_preview_left = Some(true),
-            _ => problems.push(t!("config-split-preview-position-invalid", name = name)),
+        read: |config, value, name, problems| {
+            config.split_preview_position = match value.as_str() {
+                Some("right") => Some(SplitPosition::Right),
+                Some("left") => Some(SplitPosition::Left),
+                Some("bottom") => Some(SplitPosition::Bottom),
+                Some("top") => Some(SplitPosition::Top),
+                _ => {
+                    problems.push(t!("config-split-preview-position-invalid", name = name));
+                    None
+                }
+            };
         },
         write: |config| {
-            let left = config.split_preview_left?;
-            Some(Json::String(if left { "left" } else { "right" }.into()))
+            let value = match config.split_preview_position? {
+                SplitPosition::Right => "right",
+                SplitPosition::Left => "left",
+                SplitPosition::Bottom => "bottom",
+                SplitPosition::Top => "top",
+            };
+            Some(Json::String(value.into()))
         },
     },
     bool_field!("remoteImages", markdown_remote_images),
@@ -531,6 +555,7 @@ const MARKDOWN: &[Field] = &[
         write: |config| config.markdown_size.map(number),
     },
     bool_field!("lineNumbers", markdown_line_numbers),
+    bool_field!("outline", markdown_outline),
     bool_field!("drag", markdown_drag),
     bool_field!("shortcuts", markdown_shortcuts),
     bool_field!("focusMode", markdown_focus),
@@ -1104,7 +1129,7 @@ const KEYBOARD: &[Field] = &[
         key: "keymap",
         read: |config, value, name, problems| {
             config.keymap = match value.as_str() {
-                Some(key @ ("idea" | "vscode")) => Some(key.to_owned()),
+                Some(key @ ("idea" | "vscode" | "eclipse")) => Some(key.to_owned()),
                 _ => {
                     problems.push(t!("config-keymap-invalid", name = name));
                     None

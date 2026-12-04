@@ -3,7 +3,8 @@
 use winc_config::WindowFrame;
 
 use super::placement::{
-    DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, place, screens, window_position,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, place, place_default, screens,
+    window_position,
 };
 use super::*;
 
@@ -47,9 +48,9 @@ impl ApplicationHandler<UserEvent> for App {
             })
         });
         let frame = cascade.or(saved);
-        let placed = frame.map(|frame| place(&frame, &screens(event_loop)));
-        let (width, height) =
-            placed.map_or((DEFAULT_WIDTH, DEFAULT_HEIGHT), |p| (p.width, p.height));
+        let screens = screens(event_loop);
+        let placed = frame.map_or_else(|| place_default(&screens), |f| place(&f, &screens));
+        let (width, height) = (placed.width, placed.height);
         // 建窗口之前能定下的外观；X11、Wayland 上总能定下。
         let theme = forced_theme(&self.theme_choice).or_else(|| self.system_theme());
         let mut attributes = Window::default_attributes()
@@ -58,7 +59,7 @@ impl ApplicationHandler<UserEvent> for App {
             .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
             .with_theme(theme)
             .with_visible(false);
-        if let (Some(frame), Some(placed)) = (frame, placed) {
+        if let Some(frame) = frame {
             // Windows 上窗口在遮蔽之后最大化（见下文 `show_cloaked`）。
             attributes = attributes.with_maximized(frame.maximized && cfg!(not(windows)));
             if let Some(at) = placed.position {
@@ -508,6 +509,7 @@ impl App {
             self.withdraw_selection();
             // Vim 的历史与大写标记随之写入状态文件，进程意外中止时不丢失本次运行的内容。
             self.vim_persist();
+            self.hand_tree_drag_out();
             self.drop_drags();
         }
 
@@ -729,6 +731,10 @@ impl App {
                     self.run_menu_command(command);
                 }
             }
+            #[cfg(target_os = "macos")]
+            UserEvent::CommandMenu(tag) => self.run_command_menu(tag),
+            #[cfg(not(target_os = "macos"))]
+            UserEvent::CommandMenu(_) => {}
             UserEvent::Delete(paths, permanent) => self.delete_entries(&paths, permanent),
             UserEvent::DeleteTheme(path) => self.delete_theme(&path),
             UserEvent::Formatted => self.poll_formatting(),

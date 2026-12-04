@@ -220,6 +220,9 @@ pub enum UserEvent {
     /// 右键菜单中选中一项，参数是 `AppKit` 菜单项的编号（`tag`）。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MenuCommand(isize),
+    /// 菜单栏的命令菜单中选中一项，参数是菜单项的编号（见 `App::run_command_menu`）。
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    CommandMenu(isize),
     /// 删除确认框中确认了删除，参数是要删除的各个路径，以及是否不经废纸篓直接删除。
     Delete(Vec<PathBuf>, bool),
     /// 已确认移到回收站的用户主题文件。等待确认时主题列表可能已经重新排序。
@@ -449,6 +452,8 @@ pub enum UserEvent {
 pub enum Focus {
     Editor,
     Tree,
+    /// 文件树上方的过滤框。
+    TreeFilter,
     /// 查找条的查找输入。
     Search,
     /// 查找条第二行的替换输入。
@@ -630,10 +635,11 @@ enum Drag {
         start: f32,
         size: f32,
     },
-    /// 拖动分栏预览中间的分隔线：按下时的横坐标、源代码一侧当时的宽度（逻辑像素）。
+    /// 拖动分栏预览中间的分隔线：按下时的坐标（左右分栏为横坐标，上下分栏为纵坐标）、在前的
+    /// 一边（左边或上边）当时的宽度或高度（逻辑像素）。
     SplitDivider {
-        start_x: f32,
-        start_left: f32,
+        start: f32,
+        first: f32,
     },
     /// 拖动编辑区窗格之间的第 `index` 道分隔线。
     PaneDivider {
