@@ -3,6 +3,7 @@
 //! 鼠标位置、鼠标下的窗口和系统拖放。
 
 mod assoc;
+mod browser;
 mod cloak;
 mod corners;
 mod display_link;
@@ -16,6 +17,7 @@ mod reveal;
 mod touch;
 
 pub use assoc::{register_file_icons, register_file_types, unregister_file_types};
+pub(crate) use browser::open_in_browser;
 pub use cloak::{set_cloaked, show_cloaked};
 pub use corners::{corner_radius, keep_shadow, request_round_corners};
 pub use display_link::DisplayLink;
