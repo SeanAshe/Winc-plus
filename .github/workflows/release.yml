@@ -3,9 +3,10 @@ name: Release
 # Coordinate shared inputs, native builds and publication in the source ref's
 # context. Tag code must never write caches in the default branch's scope.
 #
-# This fork publishes the Windows x64 package only. Linux remote servers are static and are built
-# with the Windows ones; Darwin servers need Apple's SDK, so they are not part of this package.
-# Publication does not wait on a macOS runner.
+# This fork publishes the Windows x64 package only. Linux and Windows remote servers are built
+# on the Windows runner and published as separate assets; the app downloads the one an SSH host
+# needs. Darwin servers need Apple's SDK, so they are not built or published. Publication does
+# not wait on a macOS runner.
 on:
   push:
     tags:
@@ -74,8 +75,8 @@ jobs:
           target: x86_64-pc-windows-msvc
           source-sha: ${{ needs.prepare.outputs.source-sha }}
       # Linux servers are static musl and link with Rust's linker. Darwin servers need Apple's
-      # SDK, so `cargo xtask server` skips them on Windows. The Windows package ships the four
-      # servers this job builds.
+      # SDK, so `cargo xtask server` skips them on Windows. This job builds the four servers
+      # the release publishes; the packages themselves do not carry them.
       - name: Compile remote servers
         run: cargo xtask server
       - name: Check the remote servers
@@ -103,6 +104,38 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  # The packages do not carry the remote servers. Stage the four this fork builds (Linux
+  # and Windows). Darwin servers are not produced here, so this job does not wait on macOS.
+  server-assets:
+    name: Stage remote servers
+    needs: [prepare, windows-servers]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.12.1"
+          package-manager-cache: false
+      - name: Download remote servers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: remote-servers-*
+          merge-multiple: true
+          path: target/remote-server
+      - name: Stage release assets
+        run: |
+          node release/common/servers.mjs stage --dir target/remote-server \
+            --out "$RUNNER_TEMP/release-assets"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-servers
+          path: ${{ runner.temp }}/release-assets
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
   windows-x64:
     name: Windows x64
     needs: [prepare, windows-servers]
@@ -118,7 +151,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [prepare, windows-x64]
+    needs: [prepare, windows-x64, server-assets]
     if: needs.prepare.outputs.release-tag != ''
     runs-on: ubuntu-24.04
     permissions:
