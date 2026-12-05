@@ -29,9 +29,9 @@ pub fn register_file_icons() {
     let launch = launch_command(&exe);
     let mut changed = ensure(
         r"Software\Classes\Applications\winc.exe\DefaultIcon",
-        &icon_of(&exe, APP_ICON_ID),
+        &open_with_icon(&exe),
     );
-    // 打开命令也指向这次运行的程序，这样「打开方式」取到的是嵌在这个文件里的应用图标。
+    // 打开命令指向这次运行的程序。「打开方式」用安装包里的普通文档图标，不用程序图标。
     changed |= ensure(
         r"Software\Classes\Applications\winc.exe\shell\open\command",
         &launch,
@@ -60,7 +60,7 @@ pub fn register_file_types() {
     let launch = launch_command(&exe);
     let mut changed = ensure(
         r"Software\Classes\Applications\winc.exe\DefaultIcon",
-        &icon_of(&exe, APP_ICON_ID),
+        &open_with_icon(&exe),
     );
     changed |= ensure(
         r"Software\Classes\Applications\winc.exe\shell\open\command",
@@ -355,6 +355,21 @@ fn launch_command(exe: &Path) -> String {
 /// 外壳引用可执行文件里编号为 `id` 的图标。负数表示资源编号，不随图标组的排列变化。
 fn icon_of(exe: &Path, id: u16) -> String {
     format!("{},-{id}", exe_text(exe))
+}
+
+/// 「用 winc 打开」显示的图标：安装目录里的普通文档图标。开发构建没有那份文件时用程序图标。
+#[allow(
+    clippy::disallowed_methods,
+    reason = "只访问本机：安装目录里的文档图标，不经过工作区"
+)]
+fn open_with_icon(exe: &Path) -> String {
+    if let Some(dir) = exe.parent() {
+        let icon = dir.join("icons").join("file.ico");
+        if icon.is_file() {
+            return exe_text(&icon);
+        }
+    }
+    icon_of(exe, APP_ICON_ID)
 }
 
 fn exe_text(exe: &Path) -> String {

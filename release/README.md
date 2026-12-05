@@ -17,7 +17,7 @@ of releasing it again. To retry a failed build, rerun the Release workflow on th
 | `.github/workflows/release-{prepare,windows}.yml` | Reusable jobs called by `release.yml` |
 | `.github/actions/build-setup/` | Shared source check and toolchain setup; pins the release Rust version |
 | `release/windows/` | `package.ps1` (NSIS, MSI, portable zip), `sign.ps1`, `verify.ps1`, installer templates |
-| `release/common/` | Version, build config, update signing, asset staging, and publication |
+| `release/common/` | Version, build config, update signing, remote servers, asset staging, and publication |
 
 ## Version and source
 
@@ -69,7 +69,14 @@ version (see below). Neither needs a repository Variable.
 | --- | --- |
 | Windows x86_64 | `windows-x64-setup.exe`, `windows-x64.msi`, `windows-x64-portable.zip` |
 
-Packages include the terminal helper.
+Packages include the terminal helper. They do not include the remote servers, the programs Winc
+uploads to an SSH host. The Windows remote-servers job builds the Linux and Windows servers (Darwin
+needs Apple's SDK, and this fork does not run a macOS job). The build records their sizes and
+SHA-256 (`WINC_REMOTE_SERVERS`, from `release/common/servers.mjs`), and they become release assets
+`winc-server-<version>-<system>` (`Linux-x86_64`, `Linux-aarch64`, `Windows-x86_64`,
+`Windows-aarch64`). When a host lacks the current server, the app looks beside the install (or
+`WINC_SERVER_DIR`), then in its cache, and otherwise downloads that one from this repository's
+GitHub Releases and checks it against the record. Darwin hosts are not in the manifest.
 
 Each release also has one signed appcast for the in-app updater: `appcast-windows.xml` (x86_64).
 It lists the NSIS and MSI installers, each with its EdDSA
@@ -82,9 +89,11 @@ The in-app updater reads this repository's GitHub Releases. The channel URL buil
 (`releases/latest` is the newest non-prerelease).
 
 An x86_64 build reads `<channel URL>/appcast-windows.xml`. The appcast's download URLs are
-`<channel URL>/<file name>`. Publishing a GitHub Release that contains the appcast and the
-packages it lists ships the update. The appcast is signed, so those assets must be uploaded
-unchanged. The channel URL is defined once, in `channelBase` in `release/common/config.mjs`.
+`<channel URL>/<file name>`. Publishing a GitHub Release that contains the appcast, the packages
+it lists, and the `winc-server-<version>-<system>` assets ships the update. The appcast is signed,
+so those assets must be uploaded unchanged. The channel URL is defined once, in `channelBase` in
+`release/common/config.mjs`. Keep each release's servers: an installed version downloads its own
+servers when it meets a host whose server is in the manifest.
 
 The in-app release notes are not part of a channel. The app reads
 `https://winc.si/releases/notes/<language>.md` (`en.md`, `zh-cn.md`) when the user opens them;
